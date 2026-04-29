@@ -1,0 +1,21 @@
+rules:
+  - tag: env_issue
+    patterns:
+      - "command not found"
+      - "ModuleNotFoundError"
+      - "No such file or directory"
+      - "Errno 2"
+  - tag: flaky_test
+    patterns:
+      - "AssertionError"
+      - "timeout exceeded"
+      - "Failed to connect to"
+  - tag: syntax_error
+    patterns:
+      - "SyntaxError"
+      - "IndentationError"
+  - tag: build_failure
+    patterns:
+      - "make: ***"
+      - "build failed"
+      - "compilation terminated"

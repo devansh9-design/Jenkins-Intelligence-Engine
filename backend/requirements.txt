@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+sqlalchemy
+aiosqlite
+celery
+redis
+groq
+anthropic
+pyyaml
+python-dotenv
