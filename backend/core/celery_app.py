@@ -17,6 +17,7 @@ celery_app.conf.update(
 )
 
 celery_app.conf.beat_schedule = {
+<<<<<<< HEAD
     'simulate-job-arrival': {
         'task': 'tasks.scheduler.simulate_job_arrival',
         'schedule': 10.0, # Run every 10 seconds
@@ -24,5 +25,14 @@ celery_app.conf.beat_schedule = {
     'assign-jobs': {
         'task': 'tasks.scheduler.assign_jobs_to_workers',
         'schedule': 5.0, # Run every 5 seconds
+=======
+    'simulate-git-pushes': {
+        'task': 'tasks.scheduler.simulate_git_pushes',
+        'schedule': 10.0, # Simulate git pushes every 10 seconds
+    },
+    'assign-jobs-by-priority': {
+        'task': 'tasks.scheduler.assign_jobs_to_workers',
+        'schedule': 5.0, # Dequeue by priority every 5 seconds
+>>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
     }
 }

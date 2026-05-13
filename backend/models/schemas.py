@@ -7,7 +7,14 @@ class JobBase(BaseModel):
     language: str
 
 class JobCreate(JobBase):
+<<<<<<< HEAD
     pass
+=======
+    repo_name: Optional[str] = None
+    branch: Optional[str] = None
+    commit_hash: Optional[str] = None
+    files_changed: Optional[int] = 0
+>>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
 
 class JobResponse(JobBase):
     id: int
@@ -19,6 +26,14 @@ class JobResponse(JobBase):
     created_at: datetime
     updated_at: datetime
     worker_id: Optional[str] = None
+<<<<<<< HEAD
+=======
+    priority: int = 0
+    repo_name: Optional[str] = None
+    branch: Optional[str] = None
+    commit_hash: Optional[str] = None
+    files_changed: int = 0
+>>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
 
     class Config:
         from_attributes = True
@@ -41,3 +56,8 @@ class WebhookPayload(BaseModel):
     repo: str
     commit: str
     branch: str
+<<<<<<< HEAD
+=======
+    files_changed: Optional[int] = 1
+    language: Optional[str] = "python"
+>>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)

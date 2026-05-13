@@ -32,7 +32,11 @@ def process_job(job_id: int, worker_id: str):
             time.sleep(3)
             job = await db.get(JobRecord, job_id)
             
+<<<<<<< HEAD
             is_success = random.random() > 0.4 # 60% chance of success
+=======
+            is_success = random.random() > 0.2 # 60% chance of success
+>>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
             worker = await db.get(WorkerNode, worker_id)
             
             if is_success:
