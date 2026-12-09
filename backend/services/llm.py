@@ -9,8 +9,8 @@ from groq import Groq
 import httpx
 from core.config import settings
 from services.redact import redact
-from pydantic import BaseModel, ValidationError
-from typing import Literal, Optional
+from pydantic import BaseModel, ValidationError, field_validator
+from typing import Any, Literal, Optional
 import json
 
 groq_client = Groq(api_key=settings.GROQ_API_KEY or "unset")
@@ -28,6 +28,28 @@ class LLMAnalysis(BaseModel):
     root_cause: str
     suggested_fix: str
     confidence: Literal["low", "medium", "high"]
+
+    @field_validator("suggested_fix", mode="before")
+    @classmethod
+    def _join_steps(cls, value: Any) -> Any:
+        """Models asked for a "step-by-step" fix often answer with a list of steps."""
+        if isinstance(value, list) and value and all(isinstance(s, str) for s in value):
+            if len(value) == 1:
+                return value[0]
+            return "\n".join(f"{i}. {step.strip()}" for i, step in enumerate(value, 1))
+        return value
+
+
+# Ollama (>= 0.5) accepts a JSON schema as `format` and constrains decoding to it.
+ANALYSIS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "root_cause": {"type": "string"},
+        "suggested_fix": {"type": "string"},
+        "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+    },
+    "required": ["root_cause", "suggested_fix", "confidence"],
+}
 
 
 def _build_prompt(log_content: str, failure_tag: str) -> str:
@@ -97,7 +119,7 @@ def _ollama_chat(prompt: str) -> str:
         json={
             "model": settings.OLLAMA_MODEL,
             "messages": [{"role": "user", "content": prompt}],
-            "format": "json",
+            "format": ANALYSIS_SCHEMA,
             "stream": False,
         },
         timeout=httpx.Timeout(120.0, connect=5.0),
