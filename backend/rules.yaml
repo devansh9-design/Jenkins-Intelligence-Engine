@@ -30,6 +30,9 @@ rules:
       - "can only install packages when your package.json and package-lock.json"
       - "Lockfile is out of date"
       - "go: cannot find module"
+      # Dependabot jobs that could not produce an update.
+      - "security_update_not_possible"
+      - "Dependabot encountered an error performing the update"
   - tag: test_failure
     patterns:
       - "FAILED tests/"
@@ -41,6 +44,11 @@ rules:
       - "Summary of Failures"
       - "Coverage failure"
       - "fail-under="
+      # Vitest: the "Failed Tests N" banner, and errors that fail a run whose tests all passed.
+      - "Failed Tests"
+      - "Vitest caught"
+      # pytest-xdist on Actions can report a failing test only as "##[error]test_name".
+      - "##[error]test_"
   # Tool output and tool invocations ("Run ruff check", "uv run mypy"), not bare
   # tool names: a real aggregator job that merely listed "test-mypy" was
   # mis-tagged when "mypy" alone was a pattern.

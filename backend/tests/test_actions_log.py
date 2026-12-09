@@ -131,6 +131,13 @@ def test_classifier_on_fixtures(name, tag):
         ("Would reformat: src/app.py\n1 file would reformat", "lint_type_error"),
         ("+ ruff format httpx tests --diff\nerror: Failed to parse httpx/_client.py:423:13", "lint_type_error"),
         ("+ coverage report --fail-under=100\nCoverage failure: total of 99 is less than fail-under=100", "test_failure"),
+        # Found by the held-out benchmark (Dependabot, Vitest, pytest-xdist).
+        ("| security_update_not_possible | {\n##[error]Dependabot encountered an error performing the update",
+         "dependency_error"),
+        ("⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯\n FAIL  serve  playground/csp/__tests__/csp.spec.ts", "test_failure"),
+        ("Vitest caught 1 unhandled error during the test run.\n Test Files  80 passed (80)", "test_failure"),
+        ("[gw0] [ 65%] PASSED tests/a.py::test_ok\n##[error]test_installer_extras[True]\n"
+         "##[error]Process completed with exit code 1.", "test_failure"),
     ],
 )
 def test_classifier_real_ci_categories(log, tag):
