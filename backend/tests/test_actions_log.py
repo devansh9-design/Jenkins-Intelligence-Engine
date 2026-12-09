@@ -77,6 +77,19 @@ def test_long_step_keeps_its_first_lines():
     assert classifier.classify(excerpt) == "dependency_error"
 
 
+def test_failure_lines_from_the_omitted_middle_are_kept():
+    # pre-commit prints the failing hook long before ##[error]; the tail is passing hooks.
+    body = [f"    Checking crate{i} v1.0" for i in range(100)]
+    body.insert(50, "Lint.....................................................................Failed")
+    body.insert(51, "Found 1 error.")
+    body += [f"Hook{i}..................................................................Passed" for i in range(40)]
+    log = "\n".join(["##[group]Run pre-commit run --all-files", *body, "##[error]Process completed with exit code 1."])
+    excerpt = parse_actions_log(log).excerpt
+    assert "Lint.....................................................................Failed" in excerpt
+    assert "2 failure-looking line(s) kept" in excerpt
+    assert classifier.classify(excerpt) == "lint_type_error"
+
+
 def test_excerpt_is_bounded_to_8kb():
     noise = "\n".join(f"2026-12-09T06:00:00.0000000Z {'x' * 500} {i}" for i in range(200))
     errors = "\n".join(f"##[error]failure number {i} " + "y" * 200 for i in range(100))
@@ -111,6 +124,11 @@ def test_classifier_on_fixtures(name, tag):
         ("FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory", "out_of_memory"),
         ("src/app.py:3:1: F401 [*] `os` imported but unused\nFound 1 error.\nruff check failed", "lint_type_error"),
         ("Tests: 2 failed, 10 passed, 12 total", "test_failure"),
+        # pytest-pretty summary: no "failed, " but a failures table full of AssertionError.
+        ("Summary of Failures\n| tests/t.py | test_x | AssertionError |\nResults (12.1s):\n   10 failed", "test_failure"),
+        ("app/models.py:12: error: Incompatible types\nFound 3 errors in 2 files (checked 40 source files)", "lint_type_error"),
+        ("##[group]Run uv run ruff check .\nsrc/a.py:1:8: F401 `os` imported but unused", "lint_type_error"),
+        ("Would reformat: src/app.py\n1 file would reformat", "lint_type_error"),
     ],
 )
 def test_classifier_real_ci_categories(log, tag):
@@ -124,6 +142,8 @@ def test_rule_order_specific_before_generic():
     assert classifier.classify("npm ERR! code ERESOLVE\nbuild failed") == "dependency_error"
     # A timed-out job that was running tests is a timeout.
     assert classifier.classify("1 failed, 2 passed\nhas exceeded the maximum execution time") == "timeout"
+    # A gate job that only lists other jobs' names is not a lint failure.
+    assert classifier.classify("x test-mypy -> success\nx lint -> failure [required]") == "unknown"
 
 
 def test_classifier_order_is_rule_order(tmp_path):

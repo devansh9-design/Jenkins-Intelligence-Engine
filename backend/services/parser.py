@@ -40,6 +40,10 @@ from typing import List, Optional
 MAX_EXCERPT_BYTES = 8 * 1024
 CONTEXT_LINES = 30
 STEP_HEAD_LINES = 12   # tools often print the real cause first (npm ci), long before ##[error]
+KEY_LINES = 15         # failure-looking lines kept from the omitted middle of a long step
+
+# "ruff....Failed" (pre-commit), "FAILED tests/x.py", "error: ...", "npm ERR!"
+_KEY_LINE = re.compile(r'(\.\.\.Failed\b|\bFAILED\b|\berror\b|\bERR!|\bfailed\b)', re.IGNORECASE)
 
 _ANSI = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
 _ACTIONS_TIMESTAMP = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?')
@@ -153,9 +157,15 @@ def parse_actions_log(
     if step and head_lines > 0 and context_start > step_start:
         head_end = min(step_start + head_lines, context_start)
         head = [l for l in lines[step_start:head_end] if l != "##[endgroup]"]
-        omitted = context_start - head_end
-        if omitted:
-            head.append(f"[... {omitted} lines omitted ...]")
+        middle = lines[head_end:context_start]
+        key = [l for l in middle if _KEY_LINE.search(l)][:KEY_LINES]
+        if middle:
+            head.append(f"[... {len(middle)} lines omitted"
+                        + (f"; {len(key)} failure-looking line(s) kept:" if key else "")
+                        + " ...]")
+            head.extend(key)
+            if key:
+                head.append("[...]")
     seen = set()
     errors: List[str] = []
     for i in error_idx:

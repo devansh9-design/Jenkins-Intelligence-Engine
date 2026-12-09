@@ -38,14 +38,27 @@ rules:
       - "failed, "
       - "Test Suites:"
       - "--- FAIL:"
+      - "Summary of Failures"
+  # Tool output and tool invocations ("Run ruff check", "uv run mypy"), not bare
+  # tool names: a real aggregator job that merely listed "test-mypy" was
+  # mis-tagged when "mypy" alone was a pattern.
   - tag: lint_type_error
     patterns:
       - "error TS"
-      - "mypy"
-      - "ruff"
-      - "eslint"
-      - "flake8"
+      - "files (checked"
+      - "file (checked"
       - "Found 1 error"
+      - "fixable with the `--fix` option"
+      - "problems ("
+      - "would reformat"
+      - "....Failed"
+      - "run ruff"
+      - "run mypy"
+      - "run eslint"
+      - "run flake8"
+      - "run tsc"
+      - "run lint"
+      - "run pre-commit"
   - tag: env_issue
     patterns:
       - "command not found"
