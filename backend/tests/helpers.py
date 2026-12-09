@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
 
 import models.domain  # noqa: F401  (registers tables)
 from models.database import Base
@@ -26,7 +27,8 @@ def fixture_log(name: str) -> str:
 
 
 async def make_session_factory(path) -> Callable[[], AsyncSession]:
-    engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
+    # NullPool: each connection closes with its session, inside the test's event loop.
+    engine = create_async_engine(f"sqlite+aiosqlite:///{path}", poolclass=NullPool)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     return sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)

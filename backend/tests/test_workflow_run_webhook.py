@@ -136,7 +136,7 @@ def test_redelivery_does_not_duplicate(client, enqueued):
 
     # Pretend the worker already analysed it, then GitHub redelivers.
     import asyncio
-    from models.database import SessionLocal
+    from models.database import SessionLocal, engine
     from models.domain import CIRun
 
     async def mark_analysed():
@@ -144,6 +144,7 @@ def test_redelivery_does_not_duplicate(client, enqueued):
             run = await db.get(CIRun, ci_run_id)
             run.status = "analysed"
             await db.commit()
+        await engine.dispose()   # don't leave a pooled connection bound to this event loop
 
     asyncio.run(mark_analysed())
 

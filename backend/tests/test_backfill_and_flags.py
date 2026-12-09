@@ -136,7 +136,7 @@ def test_status_reports_simulation_flag(client, monkeypatch):
 def test_ci_runs_list_filters_and_detail(client):
     import uuid
 
-    from models.database import SessionLocal
+    from models.database import SessionLocal, engine
     from models.domain import CIFailedJob
     from services.ci_analysis import get_or_create_run, run_fields
 
@@ -151,7 +151,8 @@ def test_ci_runs_list_filters_and_detail(client):
                                    log_excerpt="excerpt text", failed_step="Run x"))
                 ids.append(run.id)
             await db.commit()
-            return ids
+        await engine.dispose()   # don't leave a pooled connection bound to this event loop
+        return ids
 
     first_id, second_id = asyncio.run(seed())
 
