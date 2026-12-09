@@ -11,6 +11,11 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # 3.11 is the oldest supported version; tests never touch the network
+        # (GitHub is mocked with httpx.MockTransport, LLMs are stubbed).
+        python-version: ["3.11", "3.12"]
     defaults:
       run:
         working-directory: backend
@@ -18,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements.txt -r requirements-dev.txt
