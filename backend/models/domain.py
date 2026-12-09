@@ -17,8 +17,6 @@ class JobRecord(Base):
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
     worker_id = Column(String, nullable=True)
 
-<<<<<<< HEAD
-=======
     # Priority scheduling fields
     priority = Column(Integer, default=0, index=True)        # 0-100 score, higher = more urgent
     repo_name = Column(String, nullable=True, index=True)    # e.g. "payments-service"
@@ -26,7 +24,6 @@ class JobRecord(Base):
     commit_hash = Column(String, nullable=True)              # e.g. "a3f8b2c"
     files_changed = Column(Integer, default=0)               # number of files modified in push
 
->>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
 class WorkerNode(Base):
     __tablename__ = "workers"
 

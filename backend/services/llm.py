@@ -24,7 +24,7 @@ def analyze_error(log_content: str, failure_tag: str) -> dict:
     try:
         response = groq_client.chat.completions.create(
             messages=[{"role": "user", "content": prompt}],
-            model="llama3-8b-8192",
+            model=settings.GROQ_MODEL,
             response_format={"type": "json_object"}
         )
         result = response.choices[0].message.content
@@ -36,7 +36,7 @@ def analyze_error(log_content: str, failure_tag: str) -> dict:
 def fallback_analyze_error(prompt: str) -> dict:
     try:
         response = anthropic_client.messages.create(
-            model="claude-3-haiku-20240307",
+            model=settings.ANTHROPIC_MODEL,
             max_tokens=500,
             messages=[{"role": "user", "content": prompt}]
         )

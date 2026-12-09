@@ -1,30 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import PipelineTracker from './components/PipelineTracker';
 import WorkerGrid from './components/WorkerGrid';
 import IntelligenceHub from './components/IntelligenceHub';
-<<<<<<< HEAD
-import { fetchJobs, fetchWorkers } from './services/api';
-=======
 import { fetchJobs, fetchWorkers, fetchQueuedJobs } from './services/api';
->>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
 
 function App() {
   const [jobs, setJobs] = useState([]);
   const [workers, setWorkers] = useState([]);
-<<<<<<< HEAD
-=======
   const [queuedJobs, setQueuedJobs] = useState([]);
->>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadData = async () => {
       try {
-<<<<<<< HEAD
-        const [jobsData, workersData] = await Promise.all([fetchJobs(), fetchWorkers()]);
-        setJobs(jobsData);
-        setWorkers(workersData);
-=======
         const [jobsData, workersData, queueData] = await Promise.all([
           fetchJobs(),
           fetchWorkers(),
@@ -33,7 +21,6 @@ function App() {
         setJobs(jobsData);
         setWorkers(workersData);
         setQueuedJobs(queueData);
->>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
         setLoading(false);
       } catch (error) {
         console.error("Error fetching data:", error);
@@ -47,14 +34,11 @@ function App() {
 
   const failedJobs = jobs.filter(j => j.status === 'failed');
 
-<<<<<<< HEAD
-=======
   // Stats for the header
   const activeCount = jobs.filter(j => j.status === 'in_progress').length;
   const successCount = jobs.filter(j => j.status === 'success').length;
   const failedCount = failedJobs.length;
 
->>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
   if (loading) {
     return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', fontSize: '1.5rem' }}>Loading Dashboard...</div>;
   }
@@ -63,12 +47,6 @@ function App() {
     <div className="dashboard-container">
       <header className="header">
         <h1>Jenkins Log Intelligence Engine</h1>
-<<<<<<< HEAD
-        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--success)', animation: 'pulseGlow 2s infinite' }}></div>
-            <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Live Connection</span>
-=======
         <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
           <div className="header-stat">
             <span className="header-stat-value" style={{ color: 'var(--accent-color)' }}>{queuedJobs.length}</span>
@@ -89,7 +67,6 @@ function App() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--success)', animation: 'pulseGlow 2s infinite' }}></div>
             <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Live</span>
->>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
           </div>
         </div>
       </header>
@@ -104,8 +81,6 @@ function App() {
       </main>
 
       <aside className="side-panel">
-<<<<<<< HEAD
-=======
         {/* Priority Queue Sidebar */}
         {queuedJobs.length > 0 && (
           <div className="glass-panel" style={{ marginBottom: '1rem' }}>
@@ -161,7 +136,6 @@ function App() {
             </div>
           </div>
         )}
->>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
         <WorkerGrid workers={workers} />
       </aside>
     </div>

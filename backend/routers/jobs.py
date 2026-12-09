@@ -14,8 +14,6 @@ async def get_jobs(limit: int = 50, db: AsyncSession = Depends(get_db)):
     jobs = result.scalars().all()
     return jobs
 
-<<<<<<< HEAD
-=======
 @router.get("/queue", response_model=List[JobResponse])
 async def get_priority_queue(db: AsyncSession = Depends(get_db)):
     """Returns queued jobs sorted by priority (highest first).
@@ -31,7 +29,6 @@ async def get_priority_queue(db: AsyncSession = Depends(get_db)):
     jobs = result.scalars().all()
     return jobs
 
->>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
 @router.get("/{job_id}", response_model=JobResponse)
 async def get_job(job_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(JobRecord).where(JobRecord.id == job_id))

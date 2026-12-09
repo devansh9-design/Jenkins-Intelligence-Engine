@@ -20,7 +20,8 @@ class LogClassifier:
             tag = rule.get("tag")
             patterns = rule.get("patterns", [])
             for pattern in patterns:
-                if re.search(pattern, log_content, re.IGNORECASE):
+                # Rules are plain text, not regex ("make: ***" is not a valid regex).
+                if re.search(re.escape(pattern), log_content, re.IGNORECASE):
                     return tag
         return "unknown"
 

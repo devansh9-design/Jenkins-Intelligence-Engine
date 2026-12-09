@@ -1,4 +1,3 @@
-import React from 'react';
 
 const IntelligenceHub = ({ failedJobs }) => {
   if (!failedJobs || failedJobs.length === 0) {

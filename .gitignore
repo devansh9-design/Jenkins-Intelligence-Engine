@@ -30,3 +30,13 @@ build/
 
 # Local Mock Repos
 github_repos/
+
+# Runtime artefacts (never commit)
+*.log
+dump.rdb
+celerybeat-schedule*
+.pytest_cache/
+
+# Bundled Redis binaries: use docker compose instead
+backend/Redis/
+backend/Redis.zip

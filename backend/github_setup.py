@@ -11,6 +11,7 @@ load_dotenv()
 GITHUB_USERNAME = os.getenv("GITHUB_USERNAME")
 GITHUB_PAT = os.getenv("GITHUB_PAT")
 NGROK_URL = os.getenv("NGROK_URL")
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 GITHUB_REPOS_DIR = os.path.join(BASE_DIR, "github_repos")
@@ -21,6 +22,10 @@ if not GITHUB_USERNAME or "your_github_username" in GITHUB_USERNAME:
 
 if not GITHUB_PAT or "your_github_personal_access_token_here" in GITHUB_PAT:
     print("Please update GITHUB_PAT in .env with your real GitHub PAT.")
+    sys.exit(1)
+
+if NGROK_URL and not WEBHOOK_SECRET:
+    print("Please set WEBHOOK_SECRET in .env; the backend rejects unsigned GitHub webhooks.")
     sys.exit(1)
 
 WEBHOOK_URL = None
@@ -149,6 +154,7 @@ def setup_github():
                     "url": WEBHOOK_URL,
                     "content_type": "json",
                     "insecure_ssl": "0",
+                    "secret": WEBHOOK_SECRET,
                 },
             }
             res = make_github_request("POST", f"/repos/{GITHUB_USERNAME}/{repo_name}/hooks", webhook_data)

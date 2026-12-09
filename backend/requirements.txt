@@ -1,7 +1,8 @@
 fastapi
 uvicorn
-sqlalchemy
+sqlalchemy[asyncio]
 aiosqlite
+pydantic-settings
 celery
 redis
 groq

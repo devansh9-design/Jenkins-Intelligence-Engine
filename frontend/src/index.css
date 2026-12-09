@@ -140,8 +140,6 @@ body {
 .status-success { background: rgba(16, 185, 129, 0.2); color: var(--success); }
 .status-failed { background: rgba(239, 68, 68, 0.2); color: var(--error); }
 
-<<<<<<< HEAD
-=======
 /* Priority Badges */
 .priority-badge {
   display: inline-flex;
@@ -189,7 +187,6 @@ body {
   letter-spacing: 0.05em;
 }
 
->>>>>>> 9e8906b (Initial commit for Jenkins Intelligence Engine)
 /* Progress Bar */
 .progress-container {
   width: 100%;
