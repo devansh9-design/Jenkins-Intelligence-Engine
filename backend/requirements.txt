@@ -6,6 +6,6 @@ pydantic-settings
 celery
 redis
 groq
-anthropic
 pyyaml
+httpx
 python-dotenv
