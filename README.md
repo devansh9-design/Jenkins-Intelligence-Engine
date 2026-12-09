@@ -109,10 +109,10 @@ Only select **Workflow runs**. A `push` event still creates a simulated build jo
 ## Tests
 
 ```bash
-cd backend && pip install -r requirements.txt -r requirements-dev.txt && pytest -q
+cd backend && pip install -r requirements.txt -r requirements-dev.txt && ruff check . && pytest -q
 ```
 
-There are 149 tests and none of them use the network: GitHub is an `httpx.MockTransport` and the LLM is stubbed. They cover priority scoring, HMAC verification and the simulator webhook (the original 41), and for Phase 1: the `workflow_run` webhook (signed, unsigned, tampered, ignored actions and conclusions, `202`, redelivery idempotency), the log client (302 follow without the token, 10 MB cap, retries on 502, 404/410, rate-limit backoff), `parse_actions_log` on realistic fixtures (pytest failure, npm ERESOLVE, TypeScript errors, job timeout), classifier rules and their order, `redact()`, the LLM output contract and fallback chain, the backfill CLI with `--export`, the `ci-runs` API and the `SIMULATION_MODE` beat schedule. GitHub Actions runs them on every push, together with the frontend lint and build.
+There are 151 tests and none of them use the network: GitHub is an `httpx.MockTransport` and the LLM is stubbed. They cover priority scoring, HMAC verification and the simulator webhook (the original 41), and for Phase 1: the `workflow_run` webhook (signed, unsigned, tampered, ignored actions and conclusions, `202`, redelivery idempotency), the log client (302 follow without the token, 10 MB cap, retries on 502, 404/410, rate-limit backoff), `parse_actions_log` on realistic fixtures (pytest failure, npm ERESOLVE, TypeScript errors, job timeout), classifier rules and their order, `redact()`, the LLM output contract and fallback chain, the backfill CLI with `--export`, the `ci-runs` API and the `SIMULATION_MODE` beat schedule. GitHub Actions runs them on every push, together with `ruff check` (rules pinned in `backend/ruff.toml`) and the frontend lint and build.
 
 ## Tech stack
 
