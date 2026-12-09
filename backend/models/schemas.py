@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, Dict, Any, List
 from datetime import datetime
 
@@ -28,8 +28,7 @@ class JobResponse(JobBase):
     commit_hash: Optional[str] = None
     files_changed: int = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class WorkerResponse(BaseModel):
     id: str
@@ -41,8 +40,7 @@ class WorkerResponse(BaseModel):
     memory_load: int
     last_seen: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class WebhookPayload(BaseModel):
     event: str
@@ -66,8 +64,7 @@ class CIFailedJobSummary(BaseModel):
     html_url: Optional[str] = None
     error_message: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CIFailedJobResponse(CIFailedJobSummary):
@@ -91,8 +88,7 @@ class CIRunResponse(BaseModel):
     analysed_at: Optional[datetime] = None
     failed_jobs: List[CIFailedJobSummary] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CIRunDetail(CIRunResponse):
