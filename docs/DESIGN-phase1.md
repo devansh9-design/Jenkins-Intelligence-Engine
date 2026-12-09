@@ -15,14 +15,14 @@ Celery worker ─▶ analyse_ci_run(id)
                     claim: UPDATE ci_runs SET status='fetching' WHERE id=? AND status='received'
                     GET /repos/{o}/{r}/actions/runs/{id}/attempts/{n}/jobs   (keep failure/timed_out)
                     for each failed job:
-                       GET /actions/jobs/{job}/logs ─302─▶ storage URL (no token), stream ≤ 10 MB
+                       GET /actions/jobs/{job}/logs ─302─▶ storage URL (no token), stream, keep last 10 MB
                        parse_actions_log → excerpt ≤ 8 KB → redact → classify (rules.yaml)
                        analyze_error → Groq free tier → local Ollama → fixed message
                     status = analysed | error, analysed_at = now
 React ─poll every 3 s─▶ GET /api/v1/ci-runs
 ```
 
-The backfill CLI (`scripts/backfill_failed_runs.py`) lists failed runs with `GET /actions/runs?status=failure`, inserts them with the same `get_or_create_run`, and calls the same `analyse_ci_run`. Rows look the same whichever way they arrived.
+The backfill CLI (`scripts/backfill_failed_runs.py`) lists failed and timed-out runs with `GET /actions/runs?status=failure` and `?status=timed_out` (GitHub filters one conclusion per request; the two lists are merged newest first), inserts them with the same `get_or_create_run`, and calls the same `analyse_ci_run`. Rows look the same whichever way they arrived.
 
 ## Why the webhook returns 202 and hands off to Celery
 
@@ -43,11 +43,11 @@ The same event can arrive more than once (the "Redeliver" button, scripted redel
 `GET /repos/{o}/{r}/actions/jobs/{id}/logs` does not return the log. It returns `302` with a pre-signed, short-lived URL on Azure blob storage. The client:
 
 - calls the API with `follow_redirects=False`, then fetches the `Location` with a **second HTTP client that has no Authorization header**. The pre-signed URL already authorises the download, and the token should only ever go to `api.github.com`.
-- **streams** the body and stops reading after 10 MB, so a 2 GB log from a runaway test cannot exhaust memory. It records `log_bytes`, plus a note when the log was truncated.
+- **streams** the body through a sliding window that keeps only the last 10 MB, so memory stays bounded however large the log is. The window is cut at the next full line. Reading stops at 200 MB, so a runaway log cannot tie up a worker. It records `log_bytes` (bytes kept), plus a note when the start was dropped or the download stopped early.
 - retries 5xx and timeouts 3 times with exponential backoff (1 s, 2 s, 4 s). On `429`, or `403` with `X-RateLimit-Remaining: 0`, it sleeps for `Retry-After` or until `X-RateLimit-Reset`. If the reset is more than 60 s away it gives up with `RateLimited` instead of blocking a worker for an hour. A plain `403` (missing permission) is not retried.
 - treats `404`/`410` (GitHub keeps logs for 90 days by default; pre-signed URLs expire) as `LogsUnavailable`. That is recorded on the job, and the run becomes `error` only if no job could be analysed.
 
-Trade-off: stopping at 10 MB keeps the start of the log, while the error is usually near the end. It is a safety cap, not the normal path: real failed jobs in testing were 6 KB–400 KB. A tail-keeping ring buffer is the natural next step if large logs turn out to matter.
+Trade-off: keeping the end means the start of a very large log is lost, but the error is almost always near the end, and the failing step's name comes from the jobs API anyway. Large logs are the exception: real failed jobs in testing were 6 KB–400 KB. A log over 200 MB is analysed from the 10 MB before the point where reading stopped, which may miss the error; the job's note says so.
 
 ## Excerpts
 
