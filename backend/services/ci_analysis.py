@@ -7,8 +7,9 @@ The webhook's Celery task and the backfill CLI both go through
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
@@ -30,10 +31,10 @@ logger = logging.getLogger(__name__)
 
 FAILED_RUN_CONCLUSIONS = ("failure", "timed_out")
 
-Analyzer = Callable[[str, str], Dict[str, Any]]
+Analyzer = Callable[[str, str], dict[str, Any]]
 
 
-def run_fields(workflow_run: Dict[str, Any], repo_full_name: Optional[str] = None) -> Dict[str, Any]:
+def run_fields(workflow_run: dict[str, Any], repo_full_name: str | None = None) -> dict[str, Any]:
     """CIRun columns from a `workflow_run` object (webhook payload or REST API)."""
     repo = repo_full_name or (workflow_run.get("repository") or {}).get("full_name")
     return {
@@ -49,7 +50,7 @@ def run_fields(workflow_run: Dict[str, Any], repo_full_name: Optional[str] = Non
     }
 
 
-async def find_run(db: AsyncSession, repo_full_name: str, run_id: int, run_attempt: int) -> Optional[CIRun]:
+async def find_run(db: AsyncSession, repo_full_name: str, run_id: int, run_attempt: int) -> CIRun | None:
     result = await db.execute(
         select(CIRun).where(
             CIRun.repo_full_name == repo_full_name,
@@ -61,8 +62,8 @@ async def find_run(db: AsyncSession, repo_full_name: str, run_id: int, run_attem
 
 
 async def get_or_create_run(
-    db: AsyncSession, fields: Dict[str, Any], delivery_id: Optional[str] = None
-) -> Tuple[CIRun, bool]:
+    db: AsyncSession, fields: dict[str, Any], delivery_id: str | None = None
+) -> tuple[CIRun, bool]:
     """Insert a CIRun, or return the existing one. Returns (run, created).
 
     Safe against a concurrent insert of the same run: the unique constraint
@@ -90,7 +91,7 @@ async def get_or_create_run(
     return run, True
 
 
-async def claim_run(db: AsyncSession, ci_run_id: int, from_statuses: Tuple[str, ...] = ("received",)) -> bool:
+async def claim_run(db: AsyncSession, ci_run_id: int, from_statuses: tuple[str, ...] = ("received",)) -> bool:
     """Atomically move a run to `fetching`. Only one caller can win.
 
     This is what stops a redelivered webhook, or a task retried by Celery,
@@ -105,7 +106,7 @@ async def claim_run(db: AsyncSession, ci_run_id: int, from_statuses: Tuple[str, 
     return result.rowcount == 1
 
 
-def _default_analyzer(excerpt: str, tag: str) -> Dict[str, Any]:
+def _default_analyzer(excerpt: str, tag: str) -> dict[str, Any]:
     from services.llm import analyze_error  # imported lazily: builds API clients on import
     return analyze_error(excerpt, tag)
 
@@ -116,9 +117,9 @@ async def analyse_ci_run(
     gh: GitHubActionsClient,
     *,
     use_llm: bool = True,
-    analyzer: Optional[Analyzer] = None,
-    claim_from: Tuple[str, ...] = ("received",),
-) -> Optional[CIRun]:
+    analyzer: Analyzer | None = None,
+    claim_from: tuple[str, ...] = ("received",),
+) -> CIRun | None:
     """Fetch logs for every failed job of the run and store the analysis.
 
     Returns the updated run, or None if another worker already claimed it.
@@ -140,7 +141,7 @@ async def analyse_ci_run(
         run = await db.get(CIRun, ci_run_id)
         run.status = "error"
         run.error_message = f"Analysis crashed: {type(exc).__name__}: {exc}"
-        run.analysed_at = datetime.now(timezone.utc)
+        run.analysed_at = datetime.now(UTC)
         await db.commit()
         return run
 
@@ -148,7 +149,7 @@ async def analyse_ci_run(
 async def _analyse_claimed(
     db: AsyncSession, run: CIRun, gh: GitHubActionsClient, use_llm: bool, analyzer: Analyzer
 ) -> CIRun:
-    errors: List[str] = []
+    errors: list[str] = []
     analysed = 0
 
     try:
@@ -156,7 +157,7 @@ async def _analyse_claimed(
     except GitHubError as exc:
         run.status = "error"
         run.error_message = f"Could not list jobs: {exc}"
-        run.analysed_at = datetime.now(timezone.utc)
+        run.analysed_at = datetime.now(UTC)
         await db.commit()
         return run
 
@@ -197,12 +198,12 @@ async def _analyse_claimed(
         errors.append("GitHub reported no failed jobs for this run attempt")
     run.status = "analysed" if analysed else "error"
     run.error_message = "; ".join(errors) or None
-    run.analysed_at = datetime.now(timezone.utc)
+    run.analysed_at = datetime.now(UTC)
     await db.commit()
     return run
 
 
-async def load_run(db: AsyncSession, ci_run_id: int) -> Optional[CIRun]:
+async def load_run(db: AsyncSession, ci_run_id: int) -> CIRun | None:
     result = await db.execute(
         select(CIRun).options(selectinload(CIRun.failed_jobs)).where(CIRun.id == ci_run_id)
     )

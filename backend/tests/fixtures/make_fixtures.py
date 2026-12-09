@@ -55,7 +55,8 @@ def run_step(cmd, extra=()):
     ]
 
 
-PYTEST = SETUP + [
+PYTEST = [
+    *SETUP,
     "##[group]Run actions/setup-python@v5",
     "with:",
     "  python-version: 3.12",
@@ -92,7 +93,8 @@ PYTEST = SETUP + [
     "Cleaning up orphan processes",
 ]
 
-NPM = SETUP + [
+NPM = [
+    *SETUP,
     "##[group]Run actions/setup-node@v4",
     "with:",
     "  node-version: 20",
@@ -121,7 +123,8 @@ NPM = SETUP + [
     "Post job cleanup.",
 ]
 
-TSC = SETUP + [
+TSC = [
+    *SETUP,
     "##[group]Run actions/setup-node@v4",
     "with:",
     "  node-version: 20",
@@ -158,10 +161,8 @@ TIMEOUT = SETUP + run_step("./scripts/integration.sh") + [
 
 
 def write(path: Path, lines):
-    seconds = 0
     out = []
-    for line in lines:
-        seconds += 1
+    for seconds, line in enumerate(lines, 1):
         ts = f"2026-12-09T06:{30 + seconds // 60:02d}:{seconds % 60:02d}.{1234567 + seconds:07d}Z"
         out.append(f"{ts} {line}")
     path.write_text(BOM + "\n".join(out) + "\n", encoding="utf-8", newline="\n")

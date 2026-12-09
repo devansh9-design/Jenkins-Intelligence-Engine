@@ -51,7 +51,7 @@ def test_pytest_excerpt_has_failure_and_error_line():
 
 def test_all_error_lines_are_kept_once():
     parsed = parse_actions_log(fixture_log("typescript_error.log"))
-    assert [l for l in parsed.error_lines if "error TS" in l] == [
+    assert [line for line in parsed.error_lines if "error TS" in line] == [
         "##[error]src/components/Table.tsx(14,7): error TS2322: Type 'string' is not assignable to type 'number'.",
         "##[error]src/api/client.ts(31,18): error TS2339: Property 'items' does not exist on type 'Response'.",
     ]

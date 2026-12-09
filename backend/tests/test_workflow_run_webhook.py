@@ -8,8 +8,8 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-import routers.webhooks as webhooks
 from main import app
+from routers import webhooks
 from tests.helpers import workflow_run
 
 SECRET = "test-secret"
@@ -136,6 +136,7 @@ def test_redelivery_does_not_duplicate(client, enqueued):
 
     # Pretend the worker already analysed it, then GitHub redelivers.
     import asyncio
+
     from models.database import SessionLocal, engine
     from models.domain import CIRun
 

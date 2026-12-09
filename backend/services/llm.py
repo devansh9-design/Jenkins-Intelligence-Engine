@@ -5,13 +5,15 @@ key, no cost) -> a fixed "review the logs manually" message. No paid API is
 called. Leave GROQ_API_KEY empty to run fully locally.
 """
 
-from groq import Groq
+import json
+from typing import Any, Literal
+
 import httpx
+from groq import Groq
+from pydantic import BaseModel, ValidationError, field_validator
+
 from core.config import settings
 from services.redact import redact
-from pydantic import BaseModel, ValidationError, field_validator
-from typing import Any, Literal, Optional
-import json
 
 groq_client = Groq(api_key=settings.GROQ_API_KEY or "unset")
 
@@ -69,7 +71,7 @@ def _build_prompt(log_content: str, failure_tag: str) -> str:
     """
 
 
-def parse_analysis(text: Optional[str]) -> Optional[dict]:
+def parse_analysis(text: str | None) -> dict | None:
     """Pull the JSON object out of an LLM reply and validate it.
 
     Returns None when the reply is missing, not JSON, or has the wrong shape.
@@ -108,7 +110,7 @@ def analyze_error(log_content: str, failure_tag: str) -> dict:
             if result is not None:
                 return {**result, "provider": "groq"}
             print("Groq returned an invalid analysis. Falling back to Ollama.")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - any provider failure must fall through to the next one
             print(f"Groq API failed: {e}. Falling back to Ollama.")
     return fallback_analyze_error(prompt)
 
@@ -136,6 +138,6 @@ def fallback_analyze_error(prompt: str) -> dict:
             if result is not None:
                 return {**result, "provider": "ollama"}
             print("Ollama returned an invalid analysis.")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - any provider failure must fall through to the next one
             print(f"Ollama also failed: {e}")
     return {**FALLBACK_ANALYSIS, "provider": "fallback"}

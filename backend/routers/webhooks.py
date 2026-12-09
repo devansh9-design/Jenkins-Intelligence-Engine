@@ -1,19 +1,19 @@
+import hashlib
+import hmac
+import json
+import logging
+from typing import Any
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.config import settings
 from models.database import get_db
 from models.domain import JobRecord
 from models.schemas import JobCreate, JobResponse, WebhookPayload
-from services.priority import PriorityCalculator
-from services.priority import REPO_CONFIG
-import hmac
-import hashlib
-import json
-from core.config import settings
-from typing import Any, Dict, List
-import logging
-
 from services.ci_analysis import FAILED_RUN_CONCLUSIONS, get_or_create_run, run_fields
+from services.priority import REPO_CONFIG, PriorityCalculator
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ def _extract_branch_name(ref: str | None) -> str:
     return ref
 
 
-def _count_files_changed(commits: List[Dict[str, Any]]) -> int:
+def _count_files_changed(commits: list[dict[str, Any]]) -> int:
     changed_files = set()
     for commit in commits:
         for key in ("added", "modified", "removed"):
@@ -93,7 +93,7 @@ def enqueue_ci_run_analysis(ci_run_id: int) -> None:
     analyse_ci_run_task.delay(ci_run_id)
 
 
-async def _handle_workflow_run(payload: Dict[str, Any], delivery_id: str | None, db: AsyncSession) -> JSONResponse:
+async def _handle_workflow_run(payload: dict[str, Any], delivery_id: str | None, db: AsyncSession) -> JSONResponse:
     """Store a failed workflow run and queue its analysis. Never waits on GitHub or the LLM."""
     workflow_run = payload.get("workflow_run") or {}
     action = payload.get("action")
@@ -153,7 +153,7 @@ async def github_webhook(
     try:
         payload = json.loads(body or b"{}")
     except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Body is not valid JSON")
+        raise HTTPException(status_code=400, detail="Body is not valid JSON") from None
 
     if x_github_event == "ping":
         return JSONResponse(status_code=200, content={"ok": True})
@@ -170,10 +170,7 @@ async def github_webhook(
         files_changed = _count_files_changed(commits)
 
         language = payload.get("repository", {}).get("language", None)
-        if language:
-            language = language.lower()
-        else:
-            language = REPO_CONFIG.get(repo_name, {}).get("language", "python")
+        language = language.lower() if language else REPO_CONFIG.get(repo_name, {}).get("language", "python")
     else:
         parsed = WebhookPayload.model_validate(payload)
         repo_name = parsed.repo

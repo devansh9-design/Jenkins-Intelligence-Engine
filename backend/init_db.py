@@ -1,7 +1,9 @@
 import asyncio
-from models.database import engine, Base, SessionLocal
-from models.domain import WorkerNode
 import uuid
+
+from models.database import Base, SessionLocal, engine
+from models.domain import WorkerNode
+
 
 async def init_db():
     async with engine.begin() as conn:

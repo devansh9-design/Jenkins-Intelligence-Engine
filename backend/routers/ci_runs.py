@@ -1,4 +1,3 @@
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,11 +11,11 @@ from models.schemas import CIRunDetail, CIRunResponse
 router = APIRouter()
 
 
-@router.get("", response_model=List[CIRunResponse])
+@router.get("", response_model=list[CIRunResponse])
 async def list_ci_runs(
     limit: int = Query(50, ge=1, le=200),
-    repo: Optional[str] = None,
-    tag: Optional[str] = None,
+    repo: str | None = None,
+    tag: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     """Real failed GitHub Actions runs, newest first (failed jobs without log excerpts)."""

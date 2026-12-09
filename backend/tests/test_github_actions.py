@@ -2,7 +2,6 @@
 
 import asyncio
 import time
-from typing import List
 
 import httpx
 import pytest
@@ -21,7 +20,7 @@ STORAGE = "https://results-receiver.actions.githubusercontent.com/logs/7?sig=abc
 TOKEN = "ghp_testtoken000000000000000000000000"
 
 
-def make_client(handler, sleeps: List[float] = None, **kwargs) -> GitHubActionsClient:
+def make_client(handler, sleeps: list[float] | None = None, **kwargs) -> GitHubActionsClient:
     sleeps = sleeps if sleeps is not None else []
 
     async def fake_sleep(seconds: float) -> None:
@@ -109,7 +108,7 @@ def test_retries_502_with_backoff():
             return httpx.Response(502)
         return httpx.Response(200, json={"workflow_runs": [{"id": 1}]})
 
-    sleeps: List[float] = []
+    sleeps: list[float] = []
 
     async def go():
         async with make_client(handler, sleeps) as gh:
@@ -181,7 +180,7 @@ def test_rate_limit_waits_for_retry_after():
             return httpx.Response(429, headers={"Retry-After": "7"})
         return httpx.Response(200, json={"jobs": []})
 
-    sleeps: List[float] = []
+    sleeps: list[float] = []
 
     async def go():
         async with make_client(handler, sleeps) as gh:
@@ -201,7 +200,7 @@ def test_rate_limit_waits_until_reset():
             return httpx.Response(403, headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(reset)})
         return httpx.Response(200, json={"jobs": []})
 
-    sleeps: List[float] = []
+    sleeps: list[float] = []
 
     async def go():
         async with make_client(handler, sleeps) as gh:

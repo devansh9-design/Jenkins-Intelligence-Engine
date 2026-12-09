@@ -1,4 +1,6 @@
 import re
+from dataclasses import dataclass, field
+
 
 def strip_ansi_and_timestamps(log_content: str) -> str:
     # Strip ANSI escape codes
@@ -34,9 +36,6 @@ def extract_error_block(clean_log: str, lines_context: int = 5) -> str:
 # those markers split the log into steps. Anything before the first marker is
 # the "Set up job" step.
 
-from dataclasses import dataclass, field
-from typing import List, Optional
-
 MAX_EXCERPT_BYTES = 8 * 1024
 CONTEXT_LINES = 30
 STEP_HEAD_LINES = 12   # tools often print the real cause first (npm ci), long before ##[error]
@@ -60,13 +59,13 @@ class ActionsLogStep:
 
 @dataclass
 class ActionsLogParse:
-    failed_step: Optional[str]
+    failed_step: str | None
     excerpt: str
-    error_lines: List[str] = field(default_factory=list)
-    steps: List[ActionsLogStep] = field(default_factory=list)
+    error_lines: list[str] = field(default_factory=list)
+    steps: list[ActionsLogStep] = field(default_factory=list)
 
 
-def clean_actions_log(text: str) -> List[str]:
+def clean_actions_log(text: str) -> list[str]:
     """Strip BOMs, ANSI codes and the leading per-line timestamp."""
     lines = []
     for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
@@ -79,8 +78,8 @@ def clean_actions_log(text: str) -> List[str]:
     return lines
 
 
-def split_actions_steps(lines: List[str]) -> List[ActionsLogStep]:
-    steps: List[ActionsLogStep] = []
+def split_actions_steps(lines: list[str]) -> list[ActionsLogStep]:
+    steps: list[ActionsLogStep] = []
     current = ActionsLogStep(name="Set up job", start=0, end=0)
     for i, line in enumerate(lines):
         if line.startswith(_STEP_MARKER):
@@ -101,14 +100,14 @@ def _truncate_utf8(text: str, max_bytes: int) -> str:
 
 
 def _bounded_excerpt(
-    context: List[str], errors: List[str], max_bytes: int, head: Optional[List[str]] = None
+    context: list[str], errors: list[str], max_bytes: int, head: list[str] | None = None
 ) -> str:
     """Join head + context + error lines within max_bytes.
 
     Drops the oldest context lines first, then the step head, and only then
     truncates, so the error lines are the last thing to go.
     """
-    def size(ls: List[str]) -> int:
+    def size(ls: list[str]) -> int:
         return len("\n".join(ls).encode("utf-8"))
 
     head = list(head or [])
@@ -141,7 +140,7 @@ def parse_actions_log(
     error_idx = [i for i, line in enumerate(lines) if _ERROR_MARKER in line]
 
     if not error_idx:
-        tail = [l for l in lines[-context_lines:] if l != "##[endgroup]"]
+        tail = [line for line in lines[-context_lines:] if line != "##[endgroup]"]
         return ActionsLogParse(
             failed_step=None,
             excerpt=_bounded_excerpt(tail, [], max_bytes),
@@ -152,13 +151,13 @@ def parse_actions_log(
     step = next((s for s in steps if s.start <= first < s.end), None)
     step_start = step.start if step else 0
     context_start = max(step_start, first - context_lines)
-    context = [l for l in lines[context_start:first] if l != "##[endgroup]"]
-    head: List[str] = []
+    context = [line for line in lines[context_start:first] if line != "##[endgroup]"]
+    head: list[str] = []
     if step and head_lines > 0 and context_start > step_start:
         head_end = min(step_start + head_lines, context_start)
-        head = [l for l in lines[step_start:head_end] if l != "##[endgroup]"]
+        head = [line for line in lines[step_start:head_end] if line != "##[endgroup]"]
         middle = lines[head_end:context_start]
-        key = [l for l in middle if _KEY_LINE.search(l)][:KEY_LINES]
+        key = [line for line in middle if _KEY_LINE.search(line)][:KEY_LINES]
         if middle:
             head.append(f"[... {len(middle)} lines omitted"
                         + (f"; {len(key)} failure-looking line(s) kept:" if key else "")
@@ -167,7 +166,7 @@ def parse_actions_log(
             if key:
                 head.append("[...]")
     seen = set()
-    errors: List[str] = []
+    errors: list[str] = []
     for i in error_idx:
         if lines[i] not in seen:
             seen.add(lines[i])

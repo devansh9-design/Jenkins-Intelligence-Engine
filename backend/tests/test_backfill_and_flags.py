@@ -10,7 +10,16 @@ import scripts.backfill_failed_runs as cli
 from core.celery_app import build_beat_schedule, celery_app
 from core.config import settings
 from main import app
-from tests.helpers import REPO, FakeGitHub, fixture_log, gh_job, make_session_factory, read_jsonl, stub_analyzer, workflow_run
+from tests.helpers import (
+    REPO,
+    FakeGitHub,
+    fixture_log,
+    gh_job,
+    make_session_factory,
+    read_jsonl,
+    stub_analyzer,
+    workflow_run,
+)
 
 EXPORT_KEYS = {
     "repo", "run_id", "run_attempt", "workflow", "head_branch", "head_sha", "run_url",
@@ -57,8 +66,8 @@ def test_backfill_end_to_end_with_export(tmp_path):
 
     lines = read_jsonl(export)
     assert lines == rows and len(lines) == 4
-    assert all(set(l) == EXPORT_KEYS for l in lines)
-    by_job = {l["job_id"]: l for l in lines}
+    assert all(set(row) == EXPORT_KEYS for row in lines)
+    by_job = {row["job_id"]: row for row in lines}
     assert by_job[11]["rule_tag"] == "test_failure" and by_job[11]["failed_step"] == "Run pytest -q"
     assert by_job[12]["rule_tag"] == "lint_type_error"
     assert by_job[13]["rule_tag"] == "timeout"
@@ -78,6 +87,7 @@ def test_backfill_is_idempotent(tmp_path):
     rows1, _, calls1, factory = run_backfill(tmp_path, fake_repo())
     fake = fake_repo()
     rows2, output, calls2, _ = run_backfill(tmp_path, fake, factory=factory)
+    assert len(calls1) == 3                 # first run: the three jobs whose logs were available
     # Analysed runs are not fetched or sent to the LLM again; the errored one (203) is retried.
     assert "already analysed" in output
     assert len(calls2) == 0

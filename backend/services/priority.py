@@ -10,8 +10,6 @@ Assigns a deterministic priority score (0-100) to each git push based on:
 Higher score = higher priority = dequeued first.
 """
 
-import re
-from typing import Optional
 
 
 # ── Repository Configuration ──────────────────────────────────────────────────
@@ -71,7 +69,7 @@ class PriorityCalculator:
 
         # Prefix match (e.g. "release/v2.0" → "release")
         for prefix, score in BRANCH_SCORES.items():
-            if branch_lower.startswith(prefix + "/") or branch_lower.startswith(prefix + "-"):
+            if branch_lower.startswith((prefix + "/", prefix + "-")):
                 return score
 
         # Unknown branch type gets minimal score

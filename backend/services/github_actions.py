@@ -14,8 +14,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Self
 from urllib.parse import urlsplit
 
 import httpx
@@ -57,7 +58,7 @@ def _host(url: str) -> str:
     return urlsplit(url).netloc or url
 
 
-def first_failed_step(job: Dict[str, Any]) -> Optional[str]:
+def first_failed_step(job: dict[str, Any]) -> str | None:
     """Name of the first step whose conclusion is failure (or timed_out)."""
     for step in job.get("steps") or []:
         if step.get("conclusion") == "failure":
@@ -71,10 +72,10 @@ def first_failed_step(job: Dict[str, Any]) -> Optional[str]:
 class GitHubActionsClient:
     def __init__(
         self,
-        token: Optional[str] = None,
-        base_url: Optional[str] = None,
+        token: str | None = None,
+        base_url: str | None = None,
         *,
-        transport: Optional[httpx.AsyncBaseTransport] = None,
+        transport: httpx.AsyncBaseTransport | None = None,
         max_log_bytes: int = MAX_LOG_BYTES,
         max_retries: int = MAX_RETRIES,
         backoff_base: float = 1.0,
@@ -106,7 +107,7 @@ class GitHubActionsClient:
             transport=transport, follow_redirects=True,
         )
 
-    async def __aenter__(self) -> "GitHubActionsClient":
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *exc: object) -> None:
@@ -118,7 +119,7 @@ class GitHubActionsClient:
 
     # ── retry / rate-limit plumbing ──────────────────────────────────────────
 
-    def _rate_limit_wait(self, response: httpx.Response) -> Optional[float]:
+    def _rate_limit_wait(self, response: httpx.Response) -> float | None:
         """Seconds to wait if this response is a rate-limit rejection, else None."""
         if response.status_code not in (403, 429):
             return None
@@ -144,7 +145,7 @@ class GitHubActionsClient:
         method: str,
         url: str,
         *,
-        params: Optional[Dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         stream: bool = False,
     ) -> httpx.Response:
         """Send with retries. Returns the final response (stream left open if stream=True)."""
@@ -183,7 +184,7 @@ class GitHubActionsClient:
             attempt += 1
             await self._sleep(delay)
 
-    async def _get_json(self, path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def _get_json(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         response = await self._send(self._api, "GET", path, params=params)
         if response.status_code != 200:
             raise GitHubError(f"GET {path} returned {response.status_code}")
@@ -191,9 +192,9 @@ class GitHubActionsClient:
 
     # ── public API ───────────────────────────────────────────────────────────
 
-    async def list_failed_runs(self, repo: str, limit: int = 20) -> List[Dict[str, Any]]:
+    async def list_failed_runs(self, repo: str, limit: int = 20) -> list[dict[str, Any]]:
         """Most recent workflow runs whose conclusion is failure, newest first."""
-        runs: List[Dict[str, Any]] = []
+        runs: list[dict[str, Any]] = []
         page = 1
         per_page = max(1, min(limit, 100))
         while len(runs) < limit:
@@ -208,13 +209,13 @@ class GitHubActionsClient:
             page += 1
         return runs[:limit]
 
-    async def list_failed_jobs(self, repo: str, run_id: int, run_attempt: Optional[int] = None) -> List[Dict[str, Any]]:
+    async def list_failed_jobs(self, repo: str, run_id: int, run_attempt: int | None = None) -> list[dict[str, Any]]:
         """Jobs of one run attempt whose conclusion is failure or timed_out."""
         if run_attempt:
             path = f"/repos/{repo}/actions/runs/{run_id}/attempts/{run_attempt}/jobs"
         else:
             path = f"/repos/{repo}/actions/runs/{run_id}/jobs"
-        jobs: List[Dict[str, Any]] = []
+        jobs: list[dict[str, Any]] = []
         page = 1
         while True:
             data = await self._get_json(path, params={"per_page": 100, "page": page})
@@ -253,7 +254,7 @@ class GitHubActionsClient:
         raise GitHubError(f"log request for job {job_id} returned {response.status_code}")
 
     async def _read_capped(self, response: httpx.Response) -> JobLog:
-        chunks: List[bytes] = []
+        chunks: list[bytes] = []
         total = 0
         truncated = False
         async for chunk in response.aiter_bytes():
