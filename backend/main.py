@@ -1,15 +1,14 @@
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from core.config import settings
-from models.database import engine, Base
-import routers.webhooks as webhooks
-import routers.jobs as jobs
-import routers.workers as workers
-import routers.ci_runs as ci_runs
+
 import models.domain  # noqa: F401  (registers every table on Base.metadata)
+from core.config import settings
+from models.database import Base, engine
+from routers import ci_runs, jobs, webhooks, workers
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:

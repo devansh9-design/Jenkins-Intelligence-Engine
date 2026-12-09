@@ -7,15 +7,15 @@ prefers false positives (masking a harmless value) over leaks.
 """
 
 import re
-from typing import List, Pattern, Tuple
+from re import Pattern
 
 MASK = "[REDACTED]"
 
 # (pattern, replacement). Order matters: specific token formats first, then
 # generic key=value, so a GitHub token in `token=ghp_...` is masked once.
-_RULES: List[Tuple[Pattern[str], str]] = [
+_RULES: list[tuple[Pattern[str], str]] = [
     # PEM private keys (whole block)
-    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), MASK),
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL), MASK),
     # GitHub tokens: classic, fine-grained, OAuth, app, refresh
     (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"), MASK),
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), MASK),
@@ -32,7 +32,7 @@ _RULES: List[Tuple[Pattern[str], str]] = [
     (re.compile(r"(?i)(authorization\s*[:=]\s*(?:bearer|token|basic)\s+)[^\s'\"]+"), r"\1" + MASK),
     (re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9\-._~+/]{16,}=*"), r"\1" + MASK),
     # Credentials inside URLs: scheme://user:pass@host
-    (re.compile(r"([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@", re.I), r"\1" + MASK + "@"),
+    (re.compile(r"([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@", re.IGNORECASE), r"\1" + MASK + "@"),
     # key=value / key: value where the key name looks secret
     (
         re.compile(

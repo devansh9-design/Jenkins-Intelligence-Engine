@@ -1,7 +1,10 @@
-from sqlalchemy import BigInteger, Column, ForeignKey, Integer, String, Boolean, DateTime, Text, JSON, UniqueConstraint
+from datetime import UTC, datetime
+
+from sqlalchemy import JSON, BigInteger, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
-from datetime import datetime, timezone
+
 from models.database import Base
+
 
 class JobRecord(Base):
     __tablename__ = "jobs"
@@ -14,8 +17,8 @@ class JobRecord(Base):
     log_output = Column(Text, nullable=True)
     failure_tag = Column(String, nullable=True)
     ai_analysis = Column(JSON, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+    updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
     worker_id = Column(String, nullable=True)
 
     # Priority scheduling fields
@@ -35,7 +38,7 @@ class WorkerNode(Base):
     current_job_id = Column(Integer, nullable=True)
     cpu_load = Column(Integer, default=0)
     memory_load = Column(Integer, default=0)
-    last_seen = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    last_seen = Column(DateTime, default=lambda: datetime.now(UTC))
 
 
 class CIRun(Base):
@@ -59,7 +62,7 @@ class CIRun(Base):
     status = Column(String, nullable=False, default="received")    # received, fetching, analysed, error
     error_message = Column(Text, nullable=True)
     delivery_id = Column(String, nullable=True, unique=True)       # X-GitHub-Delivery of the first delivery
-    received_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    received_at = Column(DateTime, default=lambda: datetime.now(UTC))
     analysed_at = Column(DateTime, nullable=True)
 
     failed_jobs = relationship(

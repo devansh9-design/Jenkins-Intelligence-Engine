@@ -1,6 +1,7 @@
-from typing import Any, Dict
+from typing import Any
 
 from celery import Celery
+
 from core.config import settings
 
 celery_app = Celery(
@@ -19,14 +20,14 @@ celery_app.conf.update(
 )
 
 
-def build_beat_schedule(simulation_mode: bool) -> Dict[str, Dict[str, Any]]:
+def build_beat_schedule(simulation_mode: bool) -> dict[str, dict[str, Any]]:
     """Periodic tasks for Celery beat.
 
     The scheduler tick always runs, so jobs that do arrive (for example from a
     real push webhook) are still assigned. Fake pushes are only generated when
     SIMULATION_MODE is on.
     """
-    schedule: Dict[str, Dict[str, Any]] = {
+    schedule: dict[str, dict[str, Any]] = {
         'assign-jobs-by-priority': {
             'task': 'tasks.scheduler.assign_jobs_to_workers',
             'schedule': 5.0, # Dequeue by priority every 5 seconds

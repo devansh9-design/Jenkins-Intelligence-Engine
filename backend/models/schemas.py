@@ -1,31 +1,33 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Optional, Dict, Any, List
 from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
 
 class JobBase(BaseModel):
     job_name: str
     language: str
 
 class JobCreate(JobBase):
-    repo_name: Optional[str] = None
-    branch: Optional[str] = None
-    commit_hash: Optional[str] = None
-    files_changed: Optional[int] = 0
+    repo_name: str | None = None
+    branch: str | None = None
+    commit_hash: str | None = None
+    files_changed: int | None = 0
 
 class JobResponse(JobBase):
     id: int
     status: str
     stage: str
-    log_output: Optional[str] = None
-    failure_tag: Optional[str] = None
-    ai_analysis: Optional[Dict[str, Any]] = None
+    log_output: str | None = None
+    failure_tag: str | None = None
+    ai_analysis: dict[str, Any] | None = None
     created_at: datetime
     updated_at: datetime
-    worker_id: Optional[str] = None
+    worker_id: str | None = None
     priority: int = 0
-    repo_name: Optional[str] = None
-    branch: Optional[str] = None
-    commit_hash: Optional[str] = None
+    repo_name: str | None = None
+    branch: str | None = None
+    commit_hash: str | None = None
     files_changed: int = 0
 
     model_config = ConfigDict(from_attributes=True)
@@ -35,7 +37,7 @@ class WorkerResponse(BaseModel):
     name: str
     specialization: str
     status: str
-    current_job_id: Optional[int] = None
+    current_job_id: int | None = None
     cpu_load: int
     memory_load: int
     last_seen: datetime
@@ -47,8 +49,8 @@ class WebhookPayload(BaseModel):
     repo: str
     commit: str
     branch: str
-    files_changed: Optional[int] = 1
-    language: Optional[str] = "python"
+    files_changed: int | None = 1
+    language: str | None = "python"
 
 
 class CIFailedJobSummary(BaseModel):
@@ -56,19 +58,19 @@ class CIFailedJobSummary(BaseModel):
 
     id: int
     job_id: int
-    job_name: Optional[str] = None
-    failed_step: Optional[str] = None
-    failure_tag: Optional[str] = None
-    ai_analysis: Optional[Dict[str, Any]] = None
-    log_bytes: Optional[int] = None
-    html_url: Optional[str] = None
-    error_message: Optional[str] = None
+    job_name: str | None = None
+    failed_step: str | None = None
+    failure_tag: str | None = None
+    ai_analysis: dict[str, Any] | None = None
+    log_bytes: int | None = None
+    html_url: str | None = None
+    error_message: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class CIFailedJobResponse(CIFailedJobSummary):
-    log_excerpt: Optional[str] = None
+    log_excerpt: str | None = None
 
 
 class CIRunResponse(BaseModel):
@@ -76,20 +78,20 @@ class CIRunResponse(BaseModel):
     repo_full_name: str
     run_id: int
     run_attempt: int
-    workflow_name: Optional[str] = None
-    head_branch: Optional[str] = None
-    head_sha: Optional[str] = None
-    html_url: Optional[str] = None
-    event: Optional[str] = None
-    conclusion: Optional[str] = None
+    workflow_name: str | None = None
+    head_branch: str | None = None
+    head_sha: str | None = None
+    html_url: str | None = None
+    event: str | None = None
+    conclusion: str | None = None
     status: str
-    error_message: Optional[str] = None
+    error_message: str | None = None
     received_at: datetime
-    analysed_at: Optional[datetime] = None
-    failed_jobs: List[CIFailedJobSummary] = []
+    analysed_at: datetime | None = None
+    failed_jobs: list[CIFailedJobSummary] = []
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class CIRunDetail(CIRunResponse):
-    failed_jobs: List[CIFailedJobResponse] = []
+    failed_jobs: list[CIFailedJobResponse] = []

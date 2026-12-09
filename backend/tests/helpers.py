@@ -6,7 +6,8 @@ LLM is a plain function.
 
 import json
 import os
-from typing import Any, Callable, Dict, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -34,7 +35,7 @@ async def make_session_factory(path) -> Callable[[], AsyncSession]:
     return sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
 
-def workflow_run(run_id: int, *, attempt: int = 1, conclusion: str = "failure", repo: str = REPO) -> Dict[str, Any]:
+def workflow_run(run_id: int, *, attempt: int = 1, conclusion: str = "failure", repo: str = REPO) -> dict[str, Any]:
     return {
         "id": run_id,
         "run_attempt": attempt,
@@ -49,7 +50,7 @@ def workflow_run(run_id: int, *, attempt: int = 1, conclusion: str = "failure", 
     }
 
 
-def gh_job(job_id: int, name: str, step: str, conclusion: str = "failure") -> Dict[str, Any]:
+def gh_job(job_id: int, name: str, step: str, conclusion: str = "failure") -> dict[str, Any]:
     return {
         "id": job_id,
         "name": name,
@@ -71,14 +72,14 @@ class FakeGitHub:
 
     def __init__(
         self,
-        runs: Optional[List[Dict[str, Any]]] = None,
-        jobs: Optional[Dict[int, List[Dict[str, Any]]]] = None,
-        logs: Optional[Dict[int, Any]] = None,
+        runs: list[dict[str, Any]] | None = None,
+        jobs: dict[int, list[dict[str, Any]]] | None = None,
+        logs: dict[int, Any] | None = None,
     ) -> None:
         self.runs = runs or []
         self.jobs = jobs or {}
         self.logs = logs or {}     # job_id -> str log, or int status code for the API
-        self.requests: List[httpx.Request] = []
+        self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -113,14 +114,14 @@ class FakeGitHub:
         )
 
 
-def stub_analyzer(calls: List[str]) -> Callable[[str, str], Dict[str, Any]]:
-    def analyse(excerpt: str, tag: str) -> Dict[str, Any]:
+def stub_analyzer(calls: list[str]) -> Callable[[str, str], dict[str, Any]]:
+    def analyse(excerpt: str, tag: str) -> dict[str, Any]:
         calls.append(excerpt)
         return {"root_cause": f"rule says {tag}", "suggested_fix": "fix it", "confidence": "medium", "provider": "stub"}
 
     return analyse
 
 
-def read_jsonl(path) -> List[Dict[str, Any]]:
+def read_jsonl(path) -> list[dict[str, Any]]:
     with open(path, encoding="utf-8") as fh:
         return [json.loads(line) for line in fh if line.strip()]

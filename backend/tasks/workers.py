@@ -1,13 +1,14 @@
+import random
+import time
+
 from core.celery_app import celery_app
 from models.database import SessionLocal
 from models.domain import JobRecord, WorkerNode
-from services.parser import extract_error_block
 from services.classifier import classifier
 from services.llm import analyze_error
-import asyncio
-import time
-import random
+from services.parser import extract_error_block
 from tasks.scheduler import dummy_logs, run_async
+
 
 @celery_app.task
 def process_job(job_id: int, worker_id: str):

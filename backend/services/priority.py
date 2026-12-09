@@ -10,8 +10,6 @@ Assigns a deterministic priority score (0-100) to each git push based on:
 Higher score = higher priority = dequeued first.
 """
 
-import re
-from typing import Optional
 
 
 # ── Repository Configuration ──────────────────────────────────────────────────

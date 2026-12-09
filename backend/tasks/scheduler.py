@@ -1,13 +1,15 @@
+import asyncio
+import hashlib
+import random
+import time
+
+from sqlalchemy import and_
+from sqlalchemy.future import select
+
 from core.celery_app import celery_app
 from models.database import SessionLocal
 from models.domain import JobRecord, WorkerNode
-from services.priority import PriorityCalculator, REPO_CONFIG
-from sqlalchemy.future import select
-from sqlalchemy import func, and_
-import random
-import asyncio
-import hashlib
-import time
+from services.priority import REPO_CONFIG, PriorityCalculator
 
 # Hardcoded dummy logs for simulation (used by workers.py)
 dummy_logs = [
@@ -150,7 +152,7 @@ def assign_jobs_to_workers():
                         break
 
                 # Fall back to any idle worker if no specialist available
-                worker = matched_worker if matched_worker else idle_workers[0]
+                worker = matched_worker or idle_workers[0]
                 idle_workers.remove(worker)
 
                 # Assign the job

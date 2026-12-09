@@ -15,7 +15,8 @@ import asyncio
 import json
 import os
 import sys
-from typing import Any, Callable, Dict, List, Optional, TextIO
+from collections.abc import Callable
+from typing import Any, TextIO
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,7 +29,7 @@ from services.github_actions import GitHubActionsClient, GitHubError
 SessionFactory = Callable[[], AsyncSession]
 
 
-def export_rows(run: CIRun) -> List[Dict[str, Any]]:
+def export_rows(run: CIRun) -> list[dict[str, Any]]:
     """One JSON-serialisable row per failed job, for Phase 3 labelling."""
     return [
         {
@@ -52,7 +53,7 @@ def export_rows(run: CIRun) -> List[Dict[str, Any]]:
     ]
 
 
-def _short(text: Optional[str], n: int) -> str:
+def _short(text: str | None, n: int) -> str:
     text = (text or "-").replace("\n", " ")
     return text if len(text) <= n else text[: n - 3] + "..."
 
@@ -62,15 +63,15 @@ async def backfill(
     limit: int,
     *,
     use_llm: bool = True,
-    export_path: Optional[str] = None,
-    gh: Optional[GitHubActionsClient] = None,
+    export_path: str | None = None,
+    gh: GitHubActionsClient | None = None,
     session_factory: SessionFactory = SessionLocal,
-    analyzer: Optional[Analyzer] = None,
+    analyzer: Analyzer | None = None,
     out: TextIO = sys.stdout,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     own_client = gh is None
     gh = gh or GitHubActionsClient()
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     try:
         runs = await gh.list_failed_runs(repo, limit)
         print(f"Found {len(runs)} failed run(s) in {repo}", file=out)
@@ -113,13 +114,12 @@ async def backfill(
     if export_path:
         os.makedirs(os.path.dirname(os.path.abspath(export_path)), exist_ok=True)
         with open(export_path, "w", encoding="utf-8") as fh:
-            for row in rows:
-                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            fh.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
         print(f"\nWrote {len(rows)} job(s) to {export_path}", file=out)
     return rows
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Analyse recent failed GitHub Actions runs.")
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--limit", type=int, default=20, help="how many recent failed runs (default 20)")

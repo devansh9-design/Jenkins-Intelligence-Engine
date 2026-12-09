@@ -5,8 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import services.llm as llm
-from models.domain import CIRun
+from services import llm
 from services.ci_analysis import analyse_ci_run, get_or_create_run, load_run, run_fields
 from tests.helpers import FakeGitHub, fixture_log, gh_job, make_session_factory, stub_analyzer, workflow_run
 
