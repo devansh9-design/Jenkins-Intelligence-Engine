@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass, field
 
 
 def strip_ansi_and_timestamps(log_content: str) -> str:
@@ -34,8 +35,6 @@ def extract_error_block(clean_log: str, lines_context: int = 5) -> str:
 # Every `run:` or `uses:` step opens with a `##[group]Run <command>` line, so
 # those markers split the log into steps. Anything before the first marker is
 # the "Set up job" step.
-
-from dataclasses import dataclass, field
 
 MAX_EXCERPT_BYTES = 8 * 1024
 CONTEXT_LINES = 30
@@ -141,7 +140,7 @@ def parse_actions_log(
     error_idx = [i for i, line in enumerate(lines) if _ERROR_MARKER in line]
 
     if not error_idx:
-        tail = [l for l in lines[-context_lines:] if l != "##[endgroup]"]
+        tail = [line for line in lines[-context_lines:] if line != "##[endgroup]"]
         return ActionsLogParse(
             failed_step=None,
             excerpt=_bounded_excerpt(tail, [], max_bytes),
@@ -152,13 +151,13 @@ def parse_actions_log(
     step = next((s for s in steps if s.start <= first < s.end), None)
     step_start = step.start if step else 0
     context_start = max(step_start, first - context_lines)
-    context = [l for l in lines[context_start:first] if l != "##[endgroup]"]
+    context = [line for line in lines[context_start:first] if line != "##[endgroup]"]
     head: list[str] = []
     if step and head_lines > 0 and context_start > step_start:
         head_end = min(step_start + head_lines, context_start)
-        head = [l for l in lines[step_start:head_end] if l != "##[endgroup]"]
+        head = [line for line in lines[step_start:head_end] if line != "##[endgroup]"]
         middle = lines[head_end:context_start]
-        key = [l for l in middle if _KEY_LINE.search(l)][:KEY_LINES]
+        key = [line for line in middle if _KEY_LINE.search(line)][:KEY_LINES]
         if middle:
             head.append(f"[... {len(middle)} lines omitted"
                         + (f"; {len(key)} failure-looking line(s) kept:" if key else "")

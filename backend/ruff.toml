@@ -21,3 +21,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]
 
 [lint.isort]
 known-first-party = ["core", "models", "routers", "services", "tasks", "scripts", "tests"]
+
+[lint.per-file-ignores]
+# The fixture builder assembles fake logs by concatenating line lists; that reads better than unpacking.
+"tests/fixtures/make_fixtures.py" = ["RUF005"]

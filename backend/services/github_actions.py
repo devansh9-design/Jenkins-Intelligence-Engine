@@ -16,7 +16,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Self
 from urllib.parse import urlsplit
 
 import httpx
@@ -107,7 +107,7 @@ class GitHubActionsClient:
             transport=transport, follow_redirects=True,
         )
 
-    async def __aenter__(self) -> GitHubActionsClient:
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *exc: object) -> None:

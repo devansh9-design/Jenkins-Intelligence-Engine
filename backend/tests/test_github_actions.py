@@ -20,7 +20,7 @@ STORAGE = "https://results-receiver.actions.githubusercontent.com/logs/7?sig=abc
 TOKEN = "ghp_testtoken000000000000000000000000"
 
 
-def make_client(handler, sleeps: list[float] = None, **kwargs) -> GitHubActionsClient:
+def make_client(handler, sleeps: list[float] | None = None, **kwargs) -> GitHubActionsClient:
     sleeps = sleeps if sleeps is not None else []
 
     async def fake_sleep(seconds: float) -> None:

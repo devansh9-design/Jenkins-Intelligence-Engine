@@ -63,13 +63,13 @@ def make_github_request(method, endpoint, data=None):
             return {"error": "not_found", "message": body}
         print(f"GitHub API error: {e.code} {e.reason} - {body}")
         return {"error": "api_error"}
-    except Exception as e:
+    except (OSError, ValueError) as e:  # URLError/timeouts are OSError; bad JSON is ValueError
         print(f"Connection error: {e}")
         return {"error": "connection_error"}
 
 
 def run_cmd(cmd, cwd=None):
-    result = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         print(f"Command failed: {cmd}\n{result.stderr.strip()}")
     return result

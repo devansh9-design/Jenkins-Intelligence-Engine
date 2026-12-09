@@ -110,7 +110,7 @@ def analyze_error(log_content: str, failure_tag: str) -> dict:
             if result is not None:
                 return {**result, "provider": "groq"}
             print("Groq returned an invalid analysis. Falling back to Ollama.")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - any provider failure must fall through to the next one
             print(f"Groq API failed: {e}. Falling back to Ollama.")
     return fallback_analyze_error(prompt)
 
@@ -138,6 +138,6 @@ def fallback_analyze_error(prompt: str) -> dict:
             if result is not None:
                 return {**result, "provider": "ollama"}
             print("Ollama returned an invalid analysis.")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - any provider failure must fall through to the next one
             print(f"Ollama also failed: {e}")
     return {**FALLBACK_ANALYSIS, "provider": "fallback"}

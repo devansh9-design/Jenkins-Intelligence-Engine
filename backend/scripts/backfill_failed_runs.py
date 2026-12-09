@@ -53,6 +53,12 @@ def export_rows(run: CIRun) -> list[dict[str, Any]]:
     ]
 
 
+def _write_export(path: str, rows: list[dict[str, Any]]) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+
+
 def _short(text: str | None, n: int) -> str:
     text = (text or "-").replace("\n", " ")
     return text if len(text) <= n else text[: n - 3] + "..."
@@ -112,9 +118,7 @@ async def backfill(
             await gh.aclose()
 
     if export_path:
-        os.makedirs(os.path.dirname(os.path.abspath(export_path)), exist_ok=True)
-        with open(export_path, "w", encoding="utf-8") as fh:
-            fh.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+        await asyncio.to_thread(_write_export, export_path, rows)
         print(f"\nWrote {len(rows)} job(s) to {export_path}", file=out)
     return rows
 

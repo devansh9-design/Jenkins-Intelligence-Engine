@@ -69,7 +69,7 @@ class PriorityCalculator:
 
         # Prefix match (e.g. "release/v2.0" → "release")
         for prefix, score in BRANCH_SCORES.items():
-            if branch_lower.startswith(prefix + "/") or branch_lower.startswith(prefix + "-"):
+            if branch_lower.startswith((prefix + "/", prefix + "-")):
                 return score
 
         # Unknown branch type gets minimal score

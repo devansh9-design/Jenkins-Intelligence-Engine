@@ -153,7 +153,7 @@ async def github_webhook(
     try:
         payload = json.loads(body or b"{}")
     except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Body is not valid JSON")
+        raise HTTPException(status_code=400, detail="Body is not valid JSON") from None
 
     if x_github_event == "ping":
         return JSONResponse(status_code=200, content={"ok": True})
@@ -170,10 +170,7 @@ async def github_webhook(
         files_changed = _count_files_changed(commits)
 
         language = payload.get("repository", {}).get("language", None)
-        if language:
-            language = language.lower()
-        else:
-            language = REPO_CONFIG.get(repo_name, {}).get("language", "python")
+        language = language.lower() if language else REPO_CONFIG.get(repo_name, {}).get("language", "python")
     else:
         parsed = WebhookPayload.model_validate(payload)
         repo_name = parsed.repo

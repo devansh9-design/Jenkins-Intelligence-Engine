@@ -15,7 +15,7 @@ class LogClassifier:
             with open(path) as f:
                 data = yaml.safe_load(f)
                 return data.get("rules", [])
-        except Exception as e:
+        except (OSError, yaml.YAMLError, AttributeError) as e:  # missing, invalid or empty file
             print(f"Failed to load rules: {e}")
             return []
 

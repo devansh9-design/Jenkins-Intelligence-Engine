@@ -1,5 +1,5 @@
+import asyncio
 import random
-import time
 
 from core.celery_app import celery_app
 from models.database import SessionLocal
@@ -17,20 +17,21 @@ def process_job(job_id: int, worker_id: str):
     async def _process():
         async with SessionLocal() as db:
             # 1. Checkout stage
-            time.sleep(2)
+            await asyncio.sleep(2)
             job = await db.get(JobRecord, job_id)
-            if not job: return
+            if not job:
+                return
             job.stage = "build"
             await db.commit()
             
             # 2. Build stage
-            time.sleep(3)
+            await asyncio.sleep(3)
             job = await db.get(JobRecord, job_id)
             job.stage = "test"
             await db.commit()
             
             # 3. Test stage (Here we decide success or failure)
-            time.sleep(3)
+            await asyncio.sleep(3)
             job = await db.get(JobRecord, job_id)
             
             is_success = random.random() > 0.2  # simulated: 80% of builds pass
