@@ -29,8 +29,11 @@ def test_classifies_known_failures(classifier, log, tag):
     assert classifier.classify(log) == tag
 
 
-def test_rules_file_has_four_categories(classifier):
-    assert len(classifier.rules) == 4
+def test_rules_file_keeps_original_categories(classifier):
+    # Phase 1 added real-CI categories; the 4 original simulator tags must remain.
+    tags = [r["tag"] for r in classifier.rules]
+    assert len(tags) == 9
+    assert {"env_issue", "flaky_test", "syntax_error", "build_failure"} <= set(tags)
 
 
 def test_missing_rules_file_falls_back_to_unknown(tmp_path):
