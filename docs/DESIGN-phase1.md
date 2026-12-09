@@ -76,6 +76,8 @@ They are complementary. Rules give a cheap, testable category for filtering and 
 
 Only free providers are used: Groq's free tier, then a local Ollama model, then a fixed message. Any answer that does not validate as `{root_cause, suggested_fix, confidence ∈ low|medium|high}` counts as a failure and moves to the next provider. The stored analysis records which provider answered.
 
+Validation caught a real problem on the first live run with a local `llama3.2:3b`. The analysis of a Truck-Flow failure was correct, but `suggested_fix` came back as a list of steps (the prompt asks for a "step-by-step" fix), so it was rejected and replaced by the fixed message. There were two fixes: Ollama now receives the JSON schema as its `format`, which constrains decoding to the expected shape, and a list of string steps is joined into numbered lines for any provider. After that, all four live jobs tried (Truck-Flow and encode/httpx) got valid analyses, at about 8 s per job on a laptop CPU.
+
 ## Likely interview questions
 
 1. **Why not do the analysis inside the webhook request?**
