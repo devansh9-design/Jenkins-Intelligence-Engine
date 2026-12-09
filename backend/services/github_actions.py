@@ -25,7 +25,8 @@ from core.config import settings
 
 logger = logging.getLogger(__name__)
 
-MAX_LOG_BYTES = 10 * 1024 * 1024          # stop downloading a job log after 10 MB
+MAX_LOG_BYTES = 10 * 1024 * 1024          # keep at most the last 10 MB of a job log
+MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024    # stop reading a runaway log after 200 MB
 DEFAULT_TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 MAX_RETRIES = 3                           # retries after the first attempt
 MAX_RATE_LIMIT_WAIT = 60.0                # longest we are willing to sleep for a rate limit
@@ -49,8 +50,10 @@ class RateLimited(GitHubError):
 @dataclass
 class JobLog:
     text: str
-    bytes_read: int
-    truncated: bool
+    bytes_read: int            # bytes kept in `text`
+    truncated: bool            # True if the start of the log was dropped
+    total_bytes: int = 0       # bytes downloaded (the whole log unless it hit MAX_DOWNLOAD_BYTES)
+    incomplete: bool = False   # True if the download stopped before the end
 
 
 def _host(url: str) -> str:
@@ -77,6 +80,7 @@ class GitHubActionsClient:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         max_log_bytes: int = MAX_LOG_BYTES,
+        max_download_bytes: int = MAX_DOWNLOAD_BYTES,
         max_retries: int = MAX_RETRIES,
         backoff_base: float = 1.0,
         max_rate_limit_wait: float = MAX_RATE_LIMIT_WAIT,
@@ -86,6 +90,7 @@ class GitHubActionsClient:
         token = settings.GITHUB_TOKEN if token is None else token
         self.base_url = (base_url or settings.GITHUB_API_URL).rstrip("/")
         self.max_log_bytes = max_log_bytes
+        self.max_download_bytes = max(max_download_bytes, max_log_bytes)
         self.max_retries = max_retries
         self.backoff_base = backoff_base
         self.max_rate_limit_wait = max_rate_limit_wait
@@ -193,14 +198,26 @@ class GitHubActionsClient:
     # ── public API ───────────────────────────────────────────────────────────
 
     async def list_failed_runs(self, repo: str, limit: int = 20) -> list[dict[str, Any]]:
-        """Most recent workflow runs whose conclusion is failure, newest first."""
+        """Most recent workflow runs that failed or timed out, newest first.
+
+        GitHub filters runs by one conclusion per request, so this asks for
+        each of FAILED_CONCLUSIONS and merges the results by creation time.
+        """
+        merged: dict[tuple[Any, Any], dict[str, Any]] = {}
+        for conclusion in FAILED_CONCLUSIONS:
+            for item in await self._list_runs(repo, conclusion, limit):
+                merged.setdefault((item.get("id"), item.get("run_attempt")), item)
+        runs = sorted(merged.values(), key=lambda r: r.get("created_at") or "", reverse=True)
+        return runs[:limit]
+
+    async def _list_runs(self, repo: str, conclusion: str, limit: int) -> list[dict[str, Any]]:
         runs: list[dict[str, Any]] = []
         page = 1
         per_page = max(1, min(limit, 100))
         while len(runs) < limit:
             data = await self._get_json(
                 f"/repos/{repo}/actions/runs",
-                params={"status": "failure", "per_page": per_page, "page": page},
+                params={"status": conclusion, "per_page": per_page, "page": page},
             )
             batch = data.get("workflow_runs") or []
             runs.extend(batch)
@@ -229,7 +246,9 @@ class GitHubActionsClient:
     async def download_job_log(self, repo: str, job_id: int) -> JobLog:
         """Download a job's plain-text log, following GitHub's 302 to storage.
 
-        Streams the body and stops at max_log_bytes. 404/410 means the log has
+        Streams the body and keeps only its last max_log_bytes: the step that
+        failed and its error lines are at the end of the log, so that is the part
+        to keep. Reading stops at max_download_bytes. 404/410 means the log has
         expired or never existed and raises LogsUnavailable.
         """
         response = await self._send(self._api, "GET", f"/repos/{repo}/actions/jobs/{job_id}/logs")
@@ -250,28 +269,37 @@ class GitHubActionsClient:
             finally:
                 await response.aclose()
         if response.status_code == 200:
-            return JobLog(*self._cap(response.content))
+            text, kept, truncated = self._cap(response.content)
+            return JobLog(text, kept, truncated, len(response.content))
         raise GitHubError(f"log request for job {job_id} returned {response.status_code}")
 
     async def _read_capped(self, response: httpx.Response) -> JobLog:
-        chunks: list[bytes] = []
+        """Read the stream, keeping a sliding window of its last max_log_bytes."""
+        window = bytearray()
         total = 0
-        truncated = False
+        incomplete = False
         async for chunk in response.aiter_bytes():
-            remaining = self.max_log_bytes - total
-            if len(chunk) >= remaining:
-                chunks.append(chunk[:remaining])
-                total += remaining
-                truncated = len(chunk) > remaining
-                if truncated:
-                    break
-                continue
-            chunks.append(chunk)
+            room = self.max_download_bytes - total
+            if len(chunk) > room:
+                chunk, incomplete = chunk[:room], True
             total += len(chunk)
-        data = b"".join(chunks)
-        return JobLog(data.decode("utf-8", errors="replace"), total, truncated)
+            window += chunk
+            if len(window) > self.max_log_bytes:
+                del window[: len(window) - self.max_log_bytes]
+            if incomplete:
+                break
+        return self._tail_log(bytes(window), total, incomplete)
 
     def _cap(self, data: bytes) -> tuple[str, int, bool]:
-        truncated = len(data) > self.max_log_bytes
-        data = data[: self.max_log_bytes]
-        return data.decode("utf-8", errors="replace"), len(data), truncated
+        log = self._tail_log(data[-self.max_log_bytes:], len(data), False)
+        return log.text, log.bytes_read, log.truncated
+
+    @staticmethod
+    def _tail_log(kept: bytes, total: int, incomplete: bool) -> JobLog:
+        truncated = total > len(kept)
+        if truncated:
+            # The window starts mid-line (maybe mid-character): start at the next full line.
+            newline = kept.find(b"\n")
+            if newline != -1:
+                kept = kept[newline + 1:]
+        return JobLog(kept.decode("utf-8", errors="replace"), len(kept), truncated, total, incomplete)

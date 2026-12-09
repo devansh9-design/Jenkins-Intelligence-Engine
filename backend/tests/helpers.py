@@ -89,7 +89,10 @@ class FakeGitHub:
             return httpx.Response(200, content=self.logs[job_id].encode("utf-8"))
         parts = path.strip("/").split("/")
         if path.endswith("/actions/runs"):
-            return httpx.Response(200, json={"total_count": len(self.runs), "workflow_runs": self.runs})
+            # Like GitHub, `status` filters by conclusion; runs without one count as failures.
+            wanted = request.url.params.get("status")
+            runs = [r for r in self.runs if wanted is None or r.get("conclusion", "failure") == wanted]
+            return httpx.Response(200, json={"total_count": len(runs), "workflow_runs": runs})
         if parts[-1] == "jobs" and "runs" in parts:
             run_id = int(parts[parts.index("runs") + 1])
             return httpx.Response(200, json={"jobs": self.jobs.get(run_id, [])})

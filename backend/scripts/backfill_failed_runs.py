@@ -126,7 +126,7 @@ async def backfill(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Analyse recent failed GitHub Actions runs.")
     parser.add_argument("--repo", required=True, help="owner/name")
-    parser.add_argument("--limit", type=int, default=20, help="how many recent failed runs (default 20)")
+    parser.add_argument("--limit", type=int, default=20, help="how many recent failed or timed-out runs (default 20)")
     parser.add_argument("--no-llm", action="store_true", help="skip LLM analysis (rules only)")
     parser.add_argument("--export", metavar="PATH", help="write one JSON line per failed job")
     args = parser.parse_args(argv)
