@@ -66,6 +66,7 @@ class Score:
     per_tag: dict[str, dict[str, int]] = field(default_factory=dict)
     confusions: Counter = field(default_factory=Counter)
     llm: Counter = field(default_factory=Counter)   # (provider, ok) -> count
+    by_repo: dict[str, Counter] = field(default_factory=dict)  # repo -> labelled/correct/llm_judged/llm_ok
 
     @property
     def accuracy(self) -> float | None:
@@ -95,6 +96,9 @@ def score(rows: list[dict[str, Any]], tags: list[str]) -> Score:
             raise ValueError(f"{row['repo']} job {row['job_id']}: unknown label_tag {label!r}; use one of {tags}")
         predicted = row.get("rule_tag") or UNKNOWN
         s.labelled += 1
+        repo = s.by_repo.setdefault(row["repo"], Counter())
+        repo["labelled"] += 1
+        repo["correct"] += predicted == label
         if predicted != UNKNOWN:
             s.covered += 1
         if predicted == label:
@@ -109,6 +113,8 @@ def score(rows: list[dict[str, Any]], tags: list[str]) -> Score:
         ok = row.get("label_root_cause_ok")
         if ok is not None and row.get("llm"):
             s.llm[(row["llm"].get("provider") or "?", bool(ok))] += 1
+            repo["llm_judged"] += 1
+            repo["llm_ok"] += bool(ok)
     return s
 
 
@@ -131,6 +137,11 @@ def report(s: Score, out: TextIO) -> None:
         precision = c["tp"] / (c["tp"] + c["fp"]) if c["tp"] + c["fp"] else None
         recall = c["tp"] / support if support else None
         print(f"  {tag:<18}{support:>8}{_pct(precision):>11}{_pct(recall):>8}", file=out)
+    if len(s.by_repo) > 1:
+        print("\nPer repo (one repo's test matrix can repeat the same failure many times):", file=out)
+        for name, c in sorted(s.by_repo.items()):
+            llm = f"{c['llm_ok']}/{c['llm_judged']}" if c["llm_judged"] else "-"
+            print(f"  {name:<28} rules {c['correct']}/{c['labelled']}   LLM {llm}", file=out)
     if s.confusions:
         print("\nMistakes (label -> rule tag):", file=out)
         for (label, predicted), n in s.confusions.most_common():

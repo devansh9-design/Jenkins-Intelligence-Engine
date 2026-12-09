@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from scripts.score_benchmark import known_tags, main, merge_labels, score
+from scripts.score_benchmark import known_tags, main, merge_labels, report, score
 
 TAGS = ["timeout", "test_failure", "lint_type_error", "dependency_error", "unknown"]
 
@@ -90,3 +90,14 @@ def test_cli_rejects_unknown_label(tmp_path):
     export = tmp_path / "e.jsonl"
     export.write_text(json.dumps(row(1, "timeout", "not_a_tag")), encoding="utf-8")
     assert main([str(export)], out=io.StringIO()) == 2
+
+
+def test_per_repo_counts():
+    rows = [row(1, "timeout", "timeout", ok=True), row(2, None, "timeout", ok=False),
+            {**row(3, "timeout", "timeout"), "repo": "x/y"}]
+    s = score(rows, TAGS)
+    assert s.by_repo["o/r"] == {"labelled": 2, "correct": 1, "llm_judged": 2, "llm_ok": 1}
+    assert s.by_repo["x/y"]["correct"] == 1 and s.by_repo["x/y"]["llm_judged"] == 0
+    out = io.StringIO()
+    report(s, out)
+    assert "rules 1/2   LLM 1/2" in out.getvalue() and "rules 1/1   LLM -" in out.getvalue()
