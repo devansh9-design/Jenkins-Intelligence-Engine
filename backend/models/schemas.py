@@ -51,3 +51,49 @@ class WebhookPayload(BaseModel):
     branch: str
     files_changed: Optional[int] = 1
     language: Optional[str] = "python"
+
+
+class CIFailedJobSummary(BaseModel):
+    """A failed job as shown in lists (no log excerpt, to keep polling cheap)."""
+
+    id: int
+    job_id: int
+    job_name: Optional[str] = None
+    failed_step: Optional[str] = None
+    failure_tag: Optional[str] = None
+    ai_analysis: Optional[Dict[str, Any]] = None
+    log_bytes: Optional[int] = None
+    html_url: Optional[str] = None
+    error_message: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class CIFailedJobResponse(CIFailedJobSummary):
+    log_excerpt: Optional[str] = None
+
+
+class CIRunResponse(BaseModel):
+    id: int
+    repo_full_name: str
+    run_id: int
+    run_attempt: int
+    workflow_name: Optional[str] = None
+    head_branch: Optional[str] = None
+    head_sha: Optional[str] = None
+    html_url: Optional[str] = None
+    event: Optional[str] = None
+    conclusion: Optional[str] = None
+    status: str
+    error_message: Optional[str] = None
+    received_at: datetime
+    analysed_at: Optional[datetime] = None
+    failed_jobs: List[CIFailedJobSummary] = []
+
+    class Config:
+        from_attributes = True
+
+
+class CIRunDetail(CIRunResponse):
+    failed_jobs: List[CIFailedJobResponse] = []

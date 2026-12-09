@@ -1,0 +1,2 @@
+# Keep CI log fixtures byte-exact (BOM, LF endings, ANSI codes)
+backend/tests/fixtures/*.log -text

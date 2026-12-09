@@ -17,3 +17,15 @@ export const fetchQueuedJobs = async () => {
   if (!response.ok) throw new Error('Failed to fetch priority queue');
   return response.json();
 };
+
+export const fetchCIRuns = async () => {
+  const response = await fetch(`${API_BASE_URL}/ci-runs?limit=20`);
+  if (!response.ok) throw new Error('Failed to fetch CI runs');
+  return response.json();
+};
+
+export const fetchStatus = async () => {
+  const response = await fetch(`${API_BASE_URL}/status`);
+  if (!response.ok) throw new Error('Failed to fetch status');
+  return response.json();
+};

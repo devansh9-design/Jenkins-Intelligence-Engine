@@ -45,11 +45,13 @@ The backend requires a Python Virtual Environment to keep dependencies isolated.
    pip install -r requirements.txt
    ```
 5. **Set up your Environment Variables:**
-   - Open the `backend/.env` file in any text editor.
-   - Replace the placeholder API keys with your real API keys for LLM analysis to work:
+   - Copy `backend/.env.example` to `backend/.env` and open it in any text editor.
+   - Fill in a GitHub token to analyse real CI failures, and optionally a free LLM (Groq free tier, or a local Ollama model; no paid API is used):
      ```env
-     GROQ_API_KEY=your_real_groq_api_key_here
-     ANTHROPIC_API_KEY=your_real_anthropic_api_key_here
+     GITHUB_TOKEN=your_fine_grained_token_with_actions_read
+     SIMULATION_MODE=false
+     GROQ_API_KEY=your_free_groq_api_key_here
+     OLLAMA_URL=http://localhost:11434
      REDIS_URL=sqla+sqlite:///celery_broker.sqlite
      CELERY_RESULT_BACKEND=db+sqlite:///celery_results.sqlite
      DATABASE_URL=sqlite+aiosqlite:///./jenkins_logs.db
@@ -102,7 +104,7 @@ celery -A core.celery_app worker -l info -P threads
 ```
 
 **Terminal 4: Celery Beat Scheduler**
-This process simulates developers randomly pushing code and triggering the pipelines.
+This process assigns queued jobs to workers every 5 seconds. With `SIMULATION_MODE=true` it also simulates developers randomly pushing code (the dashboard then shows a SIMULATION MODE badge).
 ```bash
 cd backend
 .\venv\Scripts\activate

@@ -2,25 +2,32 @@ import { useState, useEffect } from 'react';
 import PipelineTracker from './components/PipelineTracker';
 import WorkerGrid from './components/WorkerGrid';
 import IntelligenceHub from './components/IntelligenceHub';
-import { fetchJobs, fetchWorkers, fetchQueuedJobs } from './services/api';
+import RealCIFailures from './components/RealCIFailures';
+import { fetchJobs, fetchWorkers, fetchQueuedJobs, fetchCIRuns, fetchStatus } from './services/api';
 
 function App() {
   const [jobs, setJobs] = useState([]);
   const [workers, setWorkers] = useState([]);
   const [queuedJobs, setQueuedJobs] = useState([]);
+  const [ciRuns, setCIRuns] = useState([]);
+  const [simulationMode, setSimulationMode] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [jobsData, workersData, queueData] = await Promise.all([
+        const [jobsData, workersData, queueData, ciRunsData, status] = await Promise.all([
           fetchJobs(),
           fetchWorkers(),
           fetchQueuedJobs(),
+          fetchCIRuns(),
+          fetchStatus(),
         ]);
         setJobs(jobsData);
         setWorkers(workersData);
         setQueuedJobs(queueData);
+        setCIRuns(ciRunsData);
+        setSimulationMode(Boolean(status.simulation_mode));
         setLoading(false);
       } catch (error) {
         console.error("Error fetching data:", error);
@@ -46,7 +53,26 @@ function App() {
   return (
     <div className="dashboard-container">
       <header className="header">
-        <h1>Jenkins Log Intelligence Engine</h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+          <h1>Jenkins Log Intelligence Engine</h1>
+          {simulationMode && (
+            <span
+              title="Celery beat is generating fake git pushes; simulator builds fail at random"
+              style={{
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                padding: '0.3rem 0.7rem',
+                borderRadius: '6px',
+                color: '#fbbf24',
+                background: 'rgba(245, 158, 11, 0.12)',
+                border: '1px solid rgba(245, 158, 11, 0.5)',
+              }}
+            >
+              SIMULATION MODE
+            </span>
+          )}
+        </div>
         <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
           <div className="header-stat">
             <span className="header-stat-value" style={{ color: 'var(--accent-color)' }}>{queuedJobs.length}</span>
@@ -72,6 +98,9 @@ function App() {
       </header>
 
       <main className="main-content">
+        <div style={{ display: 'flex', gap: '1.5rem', flex: 1, minHeight: '18rem' }}>
+          <RealCIFailures runs={ciRuns} />
+        </div>
         <div style={{ display: 'flex', gap: '1.5rem', flex: 1, minHeight: 0 }}>
           <PipelineTracker jobs={jobs} />
         </div>

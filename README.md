@@ -1,45 +1,49 @@
 # Jenkins Log Intelligence Engine
 
-A CI/CD scheduling simulator with automatic failure analysis. Git pushes, either real GitHub webhooks or simulated ones, become build jobs. Each job gets a priority score, waits in a priority queue and runs on a worker that matches its language. When a build fails, the engine classifies the log and asks an LLM for a likely root cause and fix.
+Failure analysis for **real GitHub Actions runs**, plus a CI/CD scheduling simulator. When a workflow run fails, the engine downloads the failed jobs' logs from GitHub, finds the failed step, cuts a short excerpt around the error, tags it with a rule-based classifier and asks a free LLM for a likely root cause and fix. The simulator half (priority queue, language-matched workers) is still there for demos.
 
-> **What is real and what is simulated.** Webhook intake, HMAC verification, priority scoring, queueing, worker matching, log classification and LLM analysis are all real code. The builds themselves are **simulated**: workers step through checkout → build → test with fixed delays, about 20% of builds fail at random with a sample log, and worker CPU and memory figures are random. No Jenkins server is involved.
+> **What is real and what is simulated.**
+> **Real:** `workflow_run` webhook intake with HMAC verification, log download from the GitHub API (302 redirect, 10 MB cap, retries, rate-limit backoff), Actions log parsing, secret redaction, rule classification, LLM analysis, the backfill CLI and the "Real CI failures" dashboard panel.
+> **Still simulated (until Phase 2):** the build runners. Simulator jobs step through checkout → build → test with fixed delays, about 20% fail at random with a sample log, and worker CPU and memory figures are random. Fake pushes are only generated when `SIMULATION_MODE=true`, and the dashboard then shows a **SIMULATION MODE** badge. No Jenkins server is involved.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    GH["GitHub push<br/>(signed webhook)"] --> API["FastAPI<br/>/webhooks/github"]
-    SIM["Celery beat<br/>(simulated pushes)"] --> DB
-    API --> DB[("SQLite / Postgres<br/>jobs + workers")]
-    DB --> SCH["Scheduler<br/>every 5 s"]
-    SCH --> W["Celery workers<br/>(language-matched)"]
-    W -->|failed build| CL["YAML rule classifier"] --> LLM["Groq Llama 3.1<br/>→ Claude fallback"]
+    GH["GitHub workflow_run<br/>(signed webhook)"] -->|"store CIRun, 202"| API["FastAPI<br/>/webhooks/github"]
+    CLI["backfill CLI"] --> AN
+    API --> Q["Celery task"] --> AN["fetch logs → parse → redact<br/>→ classify → LLM"]
+    AN <-->|"jobs API, 302 → log storage"| GHA["GitHub REST API"]
+    AN --> DB[("SQLite / Postgres")]
+    SIM["Celery beat<br/>(SIMULATION_MODE only)"] --> DB
     DB --> UI["React dashboard<br/>(polls the API)"]
 ```
 
-1. **Intake.** `POST /api/v1/webhooks/github` accepts GitHub `push` events. Every request carrying `X-GitHub-Event` must be signed with `WEBHOOK_SECRET`: the HMAC-SHA256 signature in `X-Hub-Signature-256` is checked with a constant-time comparison, and unsigned or tampered requests get `403`. The branch, short commit hash and the number of distinct files changed are read from the payload.
-2. **Priority.** `services/priority.py` gives every job a deterministic 0–100 score:
+1. **Intake.** `POST /api/v1/webhooks/github` checks the HMAC-SHA256 signature in `X-Hub-Signature-256` against `WEBHOOK_SECRET` for every request that carries `X-GitHub-Event` (constant-time comparison; unsigned or tampered requests get `403`). Then:
+   - `ping` → `200 {"ok": true}`
+   - `workflow_run` with `action=completed` and `conclusion` `failure` or `timed_out` → a `CIRun` row is stored, an analysis task is queued, and the endpoint returns `202` without waiting on GitHub or the LLM
+   - `push` → a simulator job (existing behaviour)
+   - anything else → `200`, ignored, nothing stored
+2. **Idempotency.** GitHub redelivers. A run is unique on `(repo, run_id, run_attempt)` and keeps its first `X-GitHub-Delivery` id, so a redelivery returns the existing row. The Celery task claims a run with one atomic `UPDATE … WHERE status='received'`, so the logs are fetched and the LLM is called at most once per run attempt.
+3. **Logs.** `services/github_actions.py` lists the attempt's jobs, keeps those that ended in `failure`/`timed_out`, and downloads each log. GitHub answers with a `302` to a short-lived storage URL, which is fetched **without** the token, streamed and cut off at 10 MB. 5xx responses and timeouts are retried 3 times with exponential backoff; `Retry-After` and `X-RateLimit-Reset` are respected; expired logs (`404`/`410`) are recorded on the job instead of crashing the task.
+4. **Parsing.** `parse_actions_log` strips BOMs, timestamps and ANSI codes, splits the log into steps on `##[group]Run …` markers and builds an excerpt of at most 8 KB: the `##[error]` lines, about 30 lines of context before the first one, the start of the failed step, and failure-looking lines from the part in between.
+5. **Classification.** `backend/rules.yaml` holds **9 categories and 58 plain-text patterns**: `timeout`, `out_of_memory`, `dependency_error`, `test_failure`, `lint_type_error`, plus the simulator's original `env_issue`, `flaky_test`, `syntax_error` and `build_failure`. The first matching rule wins, so specific rules come before generic ones.
+6. **LLM analysis (free providers only).** `redact()` masks tokens, keys, URL credentials and `password=…` values first. The excerpt goes to Groq's free tier (Llama 3.1 8B), then, if Groq is not configured, fails or returns something invalid, to a local [Ollama](https://ollama.com) model, then to a fixed "review the logs manually" message. Every answer is validated against `{root_cause, suggested_fix, confidence: low|medium|high}`, and the provider that answered is stored with it.
+7. **Dashboard.** The React app polls the API. The "Real CI failures" panel shows repo, workflow, branch, short SHA, failed step, tag, an expandable root cause and fix, and a link to the run on GitHub. The simulator panels (pipeline, priority queue, workers) are unchanged.
 
-   | Factor | Points |
-   | --- | --- |
-   | Branch type | main/master 40, hotfix 35, release 30, develop 20, feature 10, other 5 |
-   | Repo criticality | critical 25, standard 15, low 5 (unknown repo 10) |
-   | Change size | > 50 files 15, > 10 files 10, otherwise 5 |
-   | Failure streak on that repo + branch | 5 per consecutive failure, capped at 15 |
-
-3. **Scheduling.** Every 5 seconds the scheduler takes queued jobs in priority order (oldest first on ties) and gives each one to an idle worker with the same language, or to any idle worker if no specialist is free.
-4. **Failure analysis.** A failed log has ANSI codes and timestamps stripped and is matched against `backend/rules.yaml` (4 categories, 12 patterns: `env_issue`, `flaky_test`, `syntax_error`, `build_failure`). The error block plus 5 lines of context goes to Groq (Llama 3.1 8B) for a JSON root cause and fix. If Groq fails, the engine falls back to Claude, and then to a fixed "review the logs manually" message.
-5. **Dashboard.** The React app polls the API and shows the pipeline, the priority queue, the workers and the AI analysis of failed builds.
+For the design reasoning, see [docs/DESIGN-phase1.md](docs/DESIGN-phase1.md).
 
 ## API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `POST` | `/api/v1/webhooks/github` | GitHub push webhook (signed), or the simulator's simple payload |
-| `POST` | `/api/v1/webhooks/trigger` | Create a job by hand (local testing only, unauthenticated) |
-| `GET` | `/api/v1/jobs` | Recent jobs |
-| `GET` | `/api/v1/jobs/queue` | Queued jobs, highest priority first |
-| `GET` | `/api/v1/workers/` | Worker nodes and their status |
+| `POST` | `/api/v1/webhooks/github` | GitHub webhooks (signed): `ping`, `workflow_run`, `push`; or the simulator's simple payload |
+| `GET` | `/api/v1/ci-runs?limit=&repo=&tag=` | Real failed runs, newest first, with their failed jobs |
+| `GET` | `/api/v1/ci-runs/{id}` | One run with its failed jobs and log excerpts |
+| `GET` | `/api/v1/status` | `{"simulation_mode": bool}` |
+| `POST` | `/api/v1/webhooks/trigger` | Create a simulator job by hand (local testing only, unauthenticated) |
+| `GET` | `/api/v1/jobs`, `/api/v1/jobs/queue` | Simulator jobs and the priority queue |
+| `GET` | `/api/v1/workers/` | Simulator worker nodes |
 
 ## Running it locally
 
@@ -50,16 +54,16 @@ Needs Python 3.11+ and Node 18+. By default everything runs on SQLite, so Redis 
 cd backend
 python -m venv venv && source venv/bin/activate   # Windows: .\venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env          # add GROQ_API_KEY / ANTHROPIC_API_KEY for LLM analysis
-python init_db.py             # creates the database and 4 worker nodes
+cp .env.example .env          # set GITHUB_TOKEN; optionally GROQ_API_KEY / Ollama
+python init_db.py             # creates the database and 4 simulator worker nodes
 uvicorn main:app --reload --port 8000
 ```
 
-In three more terminals, from `backend/` with the venv active:
+In more terminals, from `backend/` with the venv active:
 
 ```bash
-celery -A core.celery_app worker -l info -P threads   # workers
-celery -A core.celery_app beat -l info                # simulated pushes + scheduler tick
+celery -A core.celery_app worker -l info -P threads   # runs webhook analyses (and simulator builds)
+celery -A core.celery_app beat -l info                # scheduler tick; fake pushes only if SIMULATION_MODE=true
 ```
 
 and from `frontend/`:
@@ -68,19 +72,48 @@ and from `frontend/`:
 npm install && npm run dev    # http://localhost:5173
 ```
 
-### Real GitHub webhooks (optional)
+### LLM setup (free)
 
-1. Set `WEBHOOK_SECRET`, `GITHUB_USERNAME`, `GITHUB_PAT` and a public `NGROK_URL` in `backend/.env`.
-2. Run `python github_setup.py`. It creates the demo repos and registers a push webhook signed with your secret.
+- **Groq:** create a free API key at console.groq.com and set `GROQ_API_KEY`.
+- **Ollama (fully local, no key):** install Ollama, run `ollama pull llama3.2:3b`, and keep `OLLAMA_URL=http://localhost:11434`.
+- With neither, every analysis gets the fixed fallback message, and the rule tag still works. Use `--no-llm` in the CLI to skip the LLM entirely.
+
+## Try it on real failures
+
+### (a) Backfill CLI: any public repo, no webhook needed
+
+Create a fine-grained token (GitHub → Settings → Developer settings → Fine-grained tokens) with **Actions: read**, put it in `backend/.env` as `GITHUB_TOKEN`, then from `backend/`:
+
+```bash
+python -m scripts.backfill_failed_runs --repo pydantic/pydantic --limit 5 --no-llm
+python -m scripts.backfill_failed_runs --repo <you>/Truck-Flow --limit 20 --export data/benchmark/runs.jsonl
+```
+
+It lists recent failed runs (`GET /repos/{o}/{r}/actions/runs?status=failure`) and sends each one through the same code path as the webhook task. Results land in the database (and on the dashboard). `--export` writes one JSON line per failed job; the format is described in [backend/data/benchmark/README.md](backend/data/benchmark/README.md). Exports are git-ignored. Runs that were already analysed are not fetched or sent to the LLM again.
+
+### (b) Webhook on your own repo, e.g. Truck-Flow
+
+`Truck-Flow` has a GitHub Actions `CI` workflow, so every failed run there can be analysed live.
+
+1. Expose the backend: `ngrok http 8000`.
+2. In the Truck-Flow repo: **Settings → Webhooks → Add webhook**
+   - Payload URL: `https://<your-ngrok-host>/api/v1/webhooks/github`
+   - Content type: `application/json`
+   - Secret: the same value as `WEBHOOK_SECRET` in `backend/.env`
+   - Events: **Let me select individual events → Workflow runs** (untick Pushes)
+3. GitHub sends a `ping` right away; the webhook page should show a green tick (`200`).
+4. Push a commit that breaks CI. When the run completes, the webhook gets `202`, the Celery worker fetches and analyses the logs, and the failure appears in the "Real CI failures" panel.
+
+Only select **Workflow runs**. A `push` event still creates a simulated build job (the simulator's behaviour), which is not what you want on a real repo.
 
 ## Tests
 
 ```bash
-cd backend && pip install -r requirements-dev.txt && pytest -q
+cd backend && pip install -r requirements.txt -r requirements-dev.txt && pytest -q
 ```
 
-There are 41 tests covering priority scoring and its boundaries, log classification and parsing, HMAC verification (valid, missing, wrong secret, tampered body), webhook payload parsing and the order of the priority queue. GitHub Actions runs them on every push, together with the frontend lint and build.
+There are 149 tests and none of them use the network: GitHub is an `httpx.MockTransport` and the LLM is stubbed. They cover priority scoring, HMAC verification and the simulator webhook (the original 41), and for Phase 1: the `workflow_run` webhook (signed, unsigned, tampered, ignored actions and conclusions, `202`, redelivery idempotency), the log client (302 follow without the token, 10 MB cap, retries on 502, 404/410, rate-limit backoff), `parse_actions_log` on realistic fixtures (pytest failure, npm ERESOLVE, TypeScript errors, job timeout), classifier rules and their order, `redact()`, the LLM output contract and fallback chain, the backfill CLI with `--export`, the `ci-runs` API and the `SIMULATION_MODE` beat schedule. GitHub Actions runs them on every push, together with the frontend lint and build.
 
 ## Tech stack
 
-FastAPI · SQLAlchemy (async) · Celery · SQLite (Redis optional) · Pydantic · Groq · Anthropic · React 19 · Vite · pytest · GitHub Actions
+FastAPI · SQLAlchemy (async) · Celery · httpx · SQLite (Redis optional) · Pydantic · Groq (free tier) · Ollama · React 19 · Vite · pytest · GitHub Actions

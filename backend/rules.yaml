@@ -1,4 +1,68 @@
+# Plain-text patterns (not regex), matched case-insensitively.
+# The first rule with a matching pattern wins, so specific rules come before
+# generic ones: "npm ERR! code ERESOLVE" must be dependency_error, not
+# build_failure; a pytest "FAILED tests/" line must be test_failure even though
+# the same log contains "AssertionError" (flaky_test).
 rules:
+  - tag: timeout
+    patterns:
+      - "has exceeded the maximum execution time"
+      - "The job was canceled because"
+      - "timed out after"
+  - tag: out_of_memory
+    patterns:
+      - "JavaScript heap out of memory"
+      - "MemoryError"
+      - "Killed signal terminated program"
+      - "exit code 137"
+      - "OOMKilled"
+      - "java.lang.OutOfMemoryError"
+  - tag: dependency_error
+    patterns:
+      - "Could not find a version that satisfies"
+      - "No matching distribution found"
+      - "ResolutionImpossible"
+      - "npm ERR! code ERESOLVE"
+      - "npm error code ERESOLVE"
+      - "ERR_PNPM"
+      - "npm ERR! code E404"
+      - "npm ERR! code ETARGET"
+      - "can only install packages when your package.json and package-lock.json"
+      - "Lockfile is out of date"
+      - "go: cannot find module"
+  - tag: test_failure
+    patterns:
+      - "FAILED tests/"
+      - "short test summary info"
+      - "Tests failed"
+      - "failed, "
+      - "Test Suites:"
+      - "--- FAIL:"
+      - "Summary of Failures"
+      - "Coverage failure"
+      - "fail-under="
+  # Tool output and tool invocations ("Run ruff check", "uv run mypy"), not bare
+  # tool names: a real aggregator job that merely listed "test-mypy" was
+  # mis-tagged when "mypy" alone was a pattern.
+  - tag: lint_type_error
+    patterns:
+      - "error TS"
+      - "files (checked"
+      - "file (checked"
+      - "Found 1 error"
+      - "fixable with the `--fix` option"
+      - "problems ("
+      - "would reformat"
+      - "....Failed"
+      - "run ruff"
+      - "run mypy"
+      - "run eslint"
+      - "run flake8"
+      - "run tsc"
+      - "run lint"
+      - "run pre-commit"
+      - "ruff check"
+      - "ruff format"
   - tag: env_issue
     patterns:
       - "command not found"

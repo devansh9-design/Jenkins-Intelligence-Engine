@@ -1,9 +1,13 @@
+import os
 import yaml
 import re
 from typing import Optional
 
+# Resolve rules.yaml next to the backend package, whatever the working directory.
+DEFAULT_RULES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rules.yaml")
+
 class LogClassifier:
-    def __init__(self, rules_path: str = "rules.yaml"):
+    def __init__(self, rules_path: str = DEFAULT_RULES_PATH):
         self.rules = self._load_rules(rules_path)
 
     def _load_rules(self, path: str):
