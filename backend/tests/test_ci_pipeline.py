@@ -198,3 +198,27 @@ def test_prompt_is_redacted(monkeypatch, providers):
     set_ollama(GOOD)
     llm.analyze_error("export API_KEY=supersecretvalue123\nghp_abcdefghijklmnopqrstuvwxyz0123456789", "env_issue")
     assert "supersecretvalue123" not in sent[0] and "ghp_" not in sent[0]
+
+
+def test_step_list_fix_is_joined():
+    # llama3.2:3b answered with a list of steps when asked for a "step-by-step" fix.
+    raw = '{"root_cause": "lock file out of sync", "suggested_fix": ["Run npm install", "Commit package-lock.json"], "confidence": "high"}'
+    assert llm.parse_analysis(raw)["suggested_fix"] == "1. Run npm install\n2. Commit package-lock.json"
+    single = '{"root_cause": "x", "suggested_fix": ["Run npm install"], "confidence": "low"}'
+    assert llm.parse_analysis(single)["suggested_fix"] == "Run npm install"
+    assert llm.parse_analysis('{"root_cause": "x", "suggested_fix": [1, 2], "confidence": "low"}') is None
+
+
+def test_ollama_request_constrains_output_to_the_schema(monkeypatch):
+    sent = {}
+
+    def fake_post(url, json, timeout):
+        sent.update(url=url, body=json)
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"message": {"content": GOOD}})
+
+    monkeypatch.setattr(llm.settings, "OLLAMA_URL", "http://ollama.invalid/")
+    monkeypatch.setattr(llm.httpx, "post", fake_post)
+    assert llm._ollama_chat("prompt") == GOOD
+    assert sent["url"] == "http://ollama.invalid/api/chat"
+    assert sent["body"]["format"]["required"] == ["root_cause", "suggested_fix", "confidence"]
+    assert sent["body"]["stream"] is False
