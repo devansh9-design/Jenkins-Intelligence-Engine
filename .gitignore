@@ -44,3 +44,6 @@ backend/Redis.zip
 # Real CI exports (Phase 1 backfill): keep only the format README
 **/data/benchmark/*
 !**/data/benchmark/README.md
+
+# Test fixtures are real-format CI logs, not runtime logs
+!backend/tests/fixtures/*.log
