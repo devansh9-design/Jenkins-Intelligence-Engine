@@ -39,6 +39,8 @@ rules:
       - "Test Suites:"
       - "--- FAIL:"
       - "Summary of Failures"
+      - "Coverage failure"
+      - "fail-under="
   # Tool output and tool invocations ("Run ruff check", "uv run mypy"), not bare
   # tool names: a real aggregator job that merely listed "test-mypy" was
   # mis-tagged when "mypy" alone was a pattern.
@@ -59,6 +61,8 @@ rules:
       - "run tsc"
       - "run lint"
       - "run pre-commit"
+      - "ruff check"
+      - "ruff format"
   - tag: env_issue
     patterns:
       - "command not found"

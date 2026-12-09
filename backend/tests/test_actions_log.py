@@ -129,6 +129,8 @@ def test_classifier_on_fixtures(name, tag):
         ("app/models.py:12: error: Incompatible types\nFound 3 errors in 2 files (checked 40 source files)", "lint_type_error"),
         ("##[group]Run uv run ruff check .\nsrc/a.py:1:8: F401 `os` imported but unused", "lint_type_error"),
         ("Would reformat: src/app.py\n1 file would reformat", "lint_type_error"),
+        ("+ ruff format httpx tests --diff\nerror: Failed to parse httpx/_client.py:423:13", "lint_type_error"),
+        ("+ coverage report --fail-under=100\nCoverage failure: total of 99 is less than fail-under=100", "test_failure"),
     ],
 )
 def test_classifier_real_ci_categories(log, tag):
