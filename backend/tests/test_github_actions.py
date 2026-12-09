@@ -73,30 +73,98 @@ def test_api_requests_carry_the_token():
     assert fake.requests[0].url.path == f"/repos/{REPO}/actions/runs/1/attempts/1/jobs"
 
 
-def test_download_is_capped_while_streaming():
-    chunk = b"x" * 1024
-    served = []
+def numbered_log(lines: int) -> bytes:
+    body = "".join(f"line {i:05d}\n" for i in range(lines - 1))
+    return (body + "##[error]Process completed with exit code 1.\n").encode()
 
-    class Endless(httpx.AsyncByteStream):
-        async def __aiter__(self):
-            for _ in range(10_000):        # would be 10 MB if read to the end
-                served.append(1)
-                yield chunk
 
-    def storage(request):
-        return httpx.Response(200, stream=Endless())
+class Chunked(httpx.AsyncByteStream):
+    """Serves `data` in small chunks, counting how many were read."""
+
+    def __init__(self, data: bytes, size: int = 1000):
+        self.data, self.size, self.served = data, size, 0
+
+    async def __aiter__(self):
+        for start in range(0, len(self.data), self.size):
+            self.served += 1
+            yield self.data[start:start + self.size]
+
+
+def test_large_log_keeps_the_end():
+    data = numbered_log(2000)                # 22 KB; the error is on the last line
+    stream = Chunked(data)
 
     async def go():
-        async with make_client(redirect_then(storage), max_log_bytes=5000) as gh:
+        async with make_client(redirect_then(lambda r: httpx.Response(200, stream=stream)), max_log_bytes=5000) as gh:
             return await gh.download_job_log(REPO, 7)
 
     log = run(go())
-    assert log.bytes_read == 5000 and len(log.text) == 5000 and log.truncated
-    assert len(served) < 10                 # stopped early, did not drain the stream
+    assert log.truncated and not log.incomplete
+    assert log.total_bytes == len(data)
+    assert log.text.endswith("##[error]Process completed with exit code 1.\n")
+    assert log.text.startswith("line ")      # cut at a line boundary, not mid-line
+    assert log.bytes_read == len(log.text.encode()) <= 5000
+    assert "line 00000" not in log.text       # the start was dropped
 
 
-def test_default_cap_is_10_mb():
-    assert make_client(lambda r: httpx.Response(200)).max_log_bytes == 10 * 1024 * 1024
+def test_window_cut_mid_character_starts_at_next_line():
+    data = ("é" * 3000 + "\n" + "tail line\n").encode()   # 2-byte characters, cap lands inside one
+
+    async def go():
+        async with make_client(redirect_then(lambda r: httpx.Response(200, stream=Chunked(data, 777))),
+                               max_log_bytes=4001) as gh:
+            return await gh.download_job_log(REPO, 7)
+
+    log = run(go())
+    assert log.text == "tail line\n" and "�" not in log.text
+
+
+def test_small_log_is_kept_whole():
+    data = numbered_log(10)
+
+    async def go():
+        async with make_client(redirect_then(lambda r: httpx.Response(200, stream=Chunked(data, 7)))) as gh:
+            return await gh.download_job_log(REPO, 7)
+
+    log = run(go())
+    assert log.text == data.decode() and not log.truncated and log.total_bytes == len(data)
+
+
+def test_runaway_log_stops_at_the_download_ceiling():
+    stream = Chunked(b"x" * 1023 + b"\n", 1024)
+    stream.data = stream.data * 10_000        # 10 MB if read to the end
+
+    async def go():
+        async with make_client(redirect_then(lambda r: httpx.Response(200, stream=stream)),
+                               max_log_bytes=5000, max_download_bytes=50_000) as gh:
+            return await gh.download_job_log(REPO, 7)
+
+    log = run(go())
+    assert log.incomplete and log.truncated
+    assert log.total_bytes == 50_000
+    assert stream.served < 60                 # stopped early, did not drain the stream
+    assert log.bytes_read <= 5000
+
+
+def test_direct_200_log_also_keeps_the_end():
+    data = numbered_log(2000)
+
+    def handler(request):
+        return httpx.Response(200, content=data)
+
+    async def go():
+        async with make_client(handler, max_log_bytes=5000) as gh:
+            return await gh.download_job_log(REPO, 7)
+
+    log = run(go())
+    assert log.truncated and log.total_bytes == len(data)
+    assert log.text.endswith("exit code 1.\n") and log.text.startswith("line ")
+
+
+def test_default_limits():
+    gh = make_client(lambda r: httpx.Response(200))
+    assert gh.max_log_bytes == 10 * 1024 * 1024
+    assert gh.max_download_bytes == 200 * 1024 * 1024
 
 
 def test_retries_502_with_backoff():
@@ -106,15 +174,15 @@ def test_retries_502_with_backoff():
         calls.append(request)
         if len(calls) < 3:
             return httpx.Response(502)
-        return httpx.Response(200, json={"workflow_runs": [{"id": 1}]})
+        return httpx.Response(200, json={"jobs": [{"id": 1, "conclusion": "failure"}]})
 
     sleeps: list[float] = []
 
     async def go():
         async with make_client(handler, sleeps) as gh:
-            return await gh.list_failed_runs(REPO, 5)
+            return await gh.list_failed_jobs(REPO, 1, 1)
 
-    assert run(go()) == [{"id": 1}]
+    assert run(go()) == [{"id": 1, "conclusion": "failure"}]
     assert len(calls) == 3
     assert sleeps == [1.0, 2.0]
 
@@ -265,3 +333,18 @@ def test_list_failed_runs_asks_for_failures_and_respects_limit():
 
     assert [r["id"] for r in run(go())] == [0, 1, 2]
     assert fake.requests[0].url.params["status"] == "failure"
+
+
+def test_list_failed_runs_includes_timed_out_runs_newest_first():
+    def r(run_id: int, conclusion: str, day: int) -> dict:
+        return {"id": run_id, "run_attempt": 1, "conclusion": conclusion, "created_at": f"2026-12-{day:02d}T10:00:00Z"}
+
+    fake = FakeGitHub(runs=[r(1, "failure", 9), r(2, "timed_out", 8), r(3, "failure", 7),
+                            r(4, "timed_out", 6), r(5, "success", 10)])
+
+    async def go():
+        async with fake.client() as gh:
+            return await gh.list_failed_runs(REPO, 3)
+
+    assert [x["id"] for x in run(go())] == [1, 2, 3]
+    assert {req.url.params["status"] for req in fake.requests} == {"failure", "timed_out"}

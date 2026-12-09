@@ -187,8 +187,12 @@ async def _analyse_claimed(
         failed.log_excerpt = redact(parsed.excerpt)
         failed.log_bytes = log.bytes_read
         failed.failure_tag = classifier.classify(failed.log_excerpt)
-        if log.truncated:
-            failed.error_message = f"log truncated at {log.bytes_read} bytes"
+        if log.incomplete:
+            failed.error_message = (
+                f"log download stopped at {log.total_bytes} bytes; analysed the last {log.bytes_read} bytes read"
+            )
+        elif log.truncated:
+            failed.error_message = f"log was {log.total_bytes} bytes; analysed the last {log.bytes_read}"
         if use_llm:
             failed.ai_analysis = analyzer(failed.log_excerpt, failed.failure_tag)
         db.add(failed)

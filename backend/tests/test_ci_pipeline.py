@@ -221,3 +221,24 @@ def test_ollama_request_constrains_output_to_the_schema(monkeypatch):
     assert sent["url"] == "http://ollama.invalid/api/chat"
     assert sent["body"]["format"]["required"] == ["root_cause", "suggested_fix", "confidence"]
     assert sent["body"]["stream"] is False
+
+
+def test_oversized_log_is_analysed_from_its_end(tmp_path):
+    # 2,000 lines of noise, then the pytest failure: with a 6 KB cap only the end is kept.
+    noise = "".join(f"2026-12-09T06:00:00.0000000Z noise line {i}\n" for i in range(2000))
+    fake = FakeGitHub(jobs={100: [gh_job(1, "test", "Run pytest -q")]},
+                      logs={1: noise + fixture_log("pytest_failure.log").split("\n", 1)[1]})
+
+    async def go():
+        factory, ci_run_id = await stored_run(tmp_path)
+        async with factory() as db, fake.client(max_log_bytes=6000) as gh:
+            await analyse_ci_run(db, ci_run_id, gh, use_llm=False)
+        async with factory() as db:
+            return await load_run(db, ci_run_id)
+
+    result = run(go())
+    job = result.failed_jobs[0]
+    assert result.status == "analysed"
+    assert job.failure_tag == "test_failure"
+    assert job.log_bytes <= 6000
+    assert job.error_message.startswith("log was ") and "analysed the last" in job.error_message
