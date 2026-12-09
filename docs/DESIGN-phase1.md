@@ -78,6 +78,22 @@ Only free providers are used: Groq's free tier, then a local Ollama model, then 
 
 Validation caught a real problem on the first live run with a local `llama3.2:3b`. The analysis of a Truck-Flow failure was correct, but `suggested_fix` came back as a list of steps (the prompt asks for a "step-by-step" fix), so it was rejected and replaced by the fixed message. There were two fixes: Ollama now receives the JSON schema as its `format`, which constrains decoding to the expected shape, and a list of string steps is joined into numbered lines for any provider. After that, all four live jobs tried (Truck-Flow and encode/httpx) got valid analyses, at about 8 s per job on a laptop CPU.
 
+## Measured accuracy (held-out, December 2026)
+
+53 failed jobs from 5 repos that were **not** used to write the rules (pytest-dev/pytest, pallets/flask, vitejs/vite, python-poetry/poetry, prettier/prettier; the 3 most recent failed runs of each). Labels were drafted per job and reviewed by hand; the LLM was Ollama `llama3.2:3b`. Scored with `scripts/score_benchmark.py`.
+
+| | Rules | Ollama root cause judged correct |
+| --- | --- | --- |
+| All 53 jobs | 45/53 (85%) | 36/53 (68%) |
+| Excluding pytest (15 jobs) | 7/15 | 10/15 |
+
+- When a rule fired it was right (39/39); no rule fired on 14 of the 53 jobs. Every rule mistake was a miss, never a wrong tag.
+- The totals flatter the rules: 38 of the jobs are two pytest failures repeated across its test matrix. The per-repo results are the honest picture: pytest 38/38, prettier 5/5, flask 1/3, poetry 1/4, vite 0/3.
+- Rule misses: Dependabot "security update not possible", a dev-version dependency breaking flask's test imports, Vitest's "unhandled error" and "Failed Tests" output, and a pytest-xdist job whose log only shows `##[error]<test name>`.
+- The LLM's usual mistake is blaming a warning that happens to be in the log (deprecations, `EncodingWarning`) instead of the failing test; a few answers name the wrong test or invent a cause.
+
+The rules were then extended for the misses, so these 53 jobs are no longer a held-out set; a new number needs fresh repos.
+
 ## Likely interview questions
 
 1. **Why not do the analysis inside the webhook request?**
@@ -93,4 +109,4 @@ Validation caught a real problem on the first live run with a local `llama3.2:3b
    The log URL is a pre-signed redirect to another host. Forwarding the bearer token there would leak a credential to a third party for no benefit. Separate clients make "the token only goes to api.github.com" a structural guarantee rather than a header-stripping detail.
 
 5. **How would you know whether the classifier or the LLM is any good?**
-   Right now I can't claim an accuracy number, and I don't. The backfill `--export` produces a JSONL of real failures with the rule tag and LLM output side by side. Phase 3 labels those by hand and reports precision per tag and root-cause correctness. Several rules were already corrected after reading real pydantic, httpx and Truck-Flow failures.
+   By measuring on repos the rules were not written against. The backfill `--export` produces a JSONL of real failures with the rule tag and LLM output side by side; a separate labels file records the correct category and whether the LLM's root cause was right, and `scripts/score_benchmark.py` reports accuracy, coverage, per-tag precision/recall and a per-repo breakdown. On 53 held-out jobs the rules were never wrong when they fired but missed 14 jobs, and the local 3B model's root cause was right about two times in three (see "Measured accuracy"). The per-repo view matters: one project's test matrix can repeat a single failure dozens of times.
