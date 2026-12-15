@@ -1,5 +1,7 @@
 # CI Failure Intelligence
 
+[**Open the interactive demo**](https://ci-failure-intelligence.purpleherb256.chatgpt.site/) · [Benchmark results](https://ci-failure-intelligence.purpleherb256.chatgpt.site/#benchmarks)
+
 Inspect a failed GitHub Actions job, see the relevant log lines, and review a suggested fix. The dashboard separates real workflow failures from a simulator for priority scheduling and worker allocation.
 
 ![Demo showing a failed pagination test, the assertion from the log and a suggested fix](docs/dashboard.png)
