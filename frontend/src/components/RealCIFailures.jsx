@@ -1,150 +1,119 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react'
+import { request } from '../services/api'
 
-const TAG_COLORS = {
-  test_failure: '#f87171',
-  dependency_error: '#fbbf24',
-  lint_type_error: '#a78bfa',
-  timeout: '#fb923c',
-  out_of_memory: '#f472b6',
-  env_issue: '#60a5fa',
-  flaky_test: '#facc15',
-  syntax_error: '#c084fc',
-  build_failure: '#f87171',
-};
+const states = { received: 'Queued', fetching: 'Fetching logs', analysed: 'Analysed', error: 'Error' }
 
-const STATUS_LABELS = {
-  received: 'Queued',
-  fetching: 'Fetching logs',
-  analysed: 'Analysed',
-  error: 'Error',
-};
+function Log({ run, job, example }) {
+  const [log, setLog] = useState(job.log_excerpt)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    if (example) return
+    const controller = new AbortController()
+    request('/ci-runs/' + run.id, controller.signal)
+      .then((detail) => {
+        if (!controller.signal.aborted)
+          setLog(detail.failed_jobs.find((j) => j.id === job.id)?.log_excerpt || 'No excerpt recorded.')
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLog(null)
+      })
+    return () => controller.abort()
+  }, [example, run.id, job.id, retry])
+  return log === null ? (
+    <button
+      onClick={() => {
+        setLog(undefined)
+        setRetry((n) => n + 1)
+      }}
+    >
+      Retry log
+    </button>
+  ) : (
+    <pre>{log || 'Loading log…'}</pre>
+  )
+}
 
-const chip = (color) => ({
-  fontSize: '0.7rem',
-  padding: '0.15rem 0.5rem',
-  borderRadius: '999px',
-  border: `1px solid ${color}55`,
-  background: `${color}1a`,
-  color,
-  whiteSpace: 'nowrap',
-});
-
-const mono = { fontFamily: 'monospace', fontSize: '0.75rem', color: 'var(--text-secondary)' };
-
-const FailedJob = ({ job }) => {
-  const [open, setOpen] = useState(false);
-  const analysis = job.ai_analysis;
-  const tagColor = TAG_COLORS[job.failure_tag] || '#9ca3af';
-
+function Job({ run, job, example }) {
+  const analysis = job.ai_analysis
+  const [open, setOpen] = useState(example)
   return (
-    <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem', marginTop: '0.5rem' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-        <span style={{ fontWeight: 500, fontSize: '0.85rem' }}>{job.job_name || `job ${job.job_id}`}</span>
-        <span style={mono}>step: {job.failed_step || 'unknown'}</span>
-        {job.failure_tag && <span style={chip(tagColor)}>{job.failure_tag}</span>}
-        {analysis?.confidence && (
-          <span style={{ ...mono, fontSize: '0.7rem' }}>
-            {analysis.provider} · {analysis.confidence} confidence
-          </span>
-        )}
+    <section className="job">
+      <div className="line">
+        <strong>{job.job_name || 'Job ' + job.job_id}</strong>
+        {job.failure_tag && <span className="tag">{job.failure_tag.replaceAll('_', ' ')}</span>}
       </div>
-
-      {job.error_message && (
-        <div style={{ fontSize: '0.75rem', color: 'var(--warning)', marginTop: '0.25rem' }}>{job.error_message}</div>
-      )}
-
-      {analysis ? (
-        <div style={{ marginTop: '0.35rem' }}>
-          <button
-            type="button"
-            onClick={() => setOpen(!open)}
-            aria-expanded={open}
-            style={{
-              all: 'unset',
-              cursor: 'pointer',
-              fontSize: '0.8rem',
-              color: 'var(--text-primary)',
-              display: 'block',
-              width: '100%',
-            }}
-          >
-            <span style={{ color: 'var(--accent-color)', marginRight: '0.35rem' }}>{open ? '▾' : '▸'}</span>
-            {open ? analysis.root_cause : `${(analysis.root_cause || '').slice(0, 140)}${(analysis.root_cause || '').length > 140 ? '…' : ''}`}
-          </button>
-          {open && (
-            <div style={{
-              marginTop: '0.5rem',
-              padding: '0.6rem 0.75rem',
-              borderRadius: '8px',
-              background: 'rgba(16, 185, 129, 0.05)',
-              border: '1px solid rgba(16, 185, 129, 0.2)',
-              fontSize: '0.8rem',
-              whiteSpace: 'pre-wrap',
-            }}>
-              <div style={{ color: 'var(--success)', fontWeight: 600, marginBottom: '0.25rem' }}>Suggested fix</div>
-              {analysis.suggested_fix}
+      <p>Failed step · {job.failed_step || 'Unknown'}</p>
+      {job.error_message && <p className="problem">{job.error_message}</p>}
+      <button className="expand" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? '−' : '+'} {analysis?.root_cause || 'Inspect log excerpt'}
+      </button>
+      {open && (
+        <>
+          <Log run={run} job={job} example={example} />
+          {analysis && (
+            <div className="fix">
+              <strong>Suggested fix</strong>
+              <p>{analysis.suggested_fix}</p>
+              <small>
+                {analysis.provider}
+                {analysis.confidence && ' · ' + analysis.confidence + ' confidence'}
+              </small>
             </div>
           )}
-        </div>
-      ) : (
-        !job.error_message && (
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-            No LLM analysis (rules only).
-          </div>
-        )
+        </>
       )}
-    </div>
-  );
-};
+    </section>
+  )
+}
 
-const RealCIFailures = ({ runs }) => (
-  <div className="glass-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-      <h2 style={{ margin: 0 }}>Real CI failures</h2>
-      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>GitHub Actions · {runs.length} run(s)</span>
-    </div>
-
-    {runs.length === 0 ? (
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', textAlign: 'center', padding: '1rem' }}>
-        No failed GitHub Actions runs yet. Add a workflow_run webhook or run the backfill CLI.
+export default function RealCIFailures({ runs, example }) {
+  const [selected, select] = useState(null)
+  const current = runs.find((r) => r.id === selected) || runs[0]
+  if (!current)
+    return (
+      <div className="glass-panel">
+        No failed runs received yet. Connect a GitHub Actions webhook, import recent failures with the
+        backfill CLI, or explore the demo.
       </div>
-    ) : (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', overflowY: 'auto' }}>
+    )
+  return (
+    <div className="workspace">
+      <div className="glass-panel run-list">
+        <h2>
+          Failed runs <small>· {runs.length}</small>
+        </h2>
         {runs.map((run) => (
-          <div key={run.id} style={{
-            padding: '0.75rem 1rem',
-            borderRadius: '10px',
-            background: 'var(--bg-glass-hover)',
-            border: '1px solid var(--border-color)',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{run.repo_full_name}</span>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{run.workflow_name}</span>
-              <span style={mono}>⎇ {run.head_branch || '?'}</span>
-              <span style={mono}>{(run.head_sha || '').slice(0, 7)}</span>
-              <span style={chip(run.status === 'error' ? '#ef4444' : run.status === 'analysed' ? '#10b981' : '#f59e0b')}>
-                {STATUS_LABELS[run.status] || run.status}
-              </span>
-              {run.html_url && (
-                <a
-                  href={run.html_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--accent-color)' }}
-                >
-                  View on GitHub ↗
-                </a>
-              )}
-            </div>
-            {run.error_message && run.failed_jobs.length === 0 && (
-              <div style={{ fontSize: '0.75rem', color: 'var(--warning)', marginTop: '0.35rem' }}>{run.error_message}</div>
-            )}
-            {run.failed_jobs.map((job) => <FailedJob key={job.id} job={job} />)}
-          </div>
+          <button
+            key={run.id}
+            className="run"
+            aria-pressed={run.id === current.id}
+            onClick={() => select(run.id)}
+          >
+            <span className="line">
+              <strong>{run.repo_full_name}</strong>
+              <span className="state">{states[run.status] || run.status}</span>
+            </span>
+            <span>
+              {run.workflow_name} · {run.head_branch || 'Unknown branch'} {run.head_sha?.slice(0, 7)}
+            </span>
+          </button>
         ))}
       </div>
-    )}
-  </div>
-);
-
-export default RealCIFailures;
+      <article className="glass-panel">
+        <div className="line">
+          <h2>{current.repo_full_name}</h2>
+          {current.html_url && (
+            <a target="_blank" rel="noreferrer" href={current.html_url}>
+              GitHub
+            </a>
+          )}
+        </div>
+        {current.error_message && <p className="problem">{current.error_message}</p>}
+        {!current.failed_jobs.length && <p>{states[current.status]} · No job details available yet.</p>}
+        {current.failed_jobs.map((job) => (
+          <Job key={current.id + ':' + job.id} run={current} job={job} example={example} />
+        ))}
+      </article>
+    </div>
+  )
+}

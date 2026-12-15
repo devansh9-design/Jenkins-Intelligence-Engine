@@ -7,9 +7,9 @@ from sqlalchemy import and_
 from sqlalchemy.future import select
 
 from core.celery_app import celery_app
-from models.database import SessionLocal
 from models.domain import JobRecord, WorkerNode
 from services.priority import REPO_CONFIG, PriorityCalculator
+from tasks.database import worker_session
 
 # Hardcoded dummy logs for simulation (used by workers.py)
 dummy_logs = [
@@ -75,7 +75,7 @@ def simulate_git_pushes():
     """
     async def _push():
         if random.random() > 0.4:  # 60% chance to create a push
-            async with SessionLocal() as db:
+            async with worker_session() as db:
                 # Pick a random repo and branch
                 repo_name = random.choice(list(REPO_CONFIG.keys()))
                 repo_info = REPO_CONFIG[repo_name]
@@ -125,7 +125,7 @@ def assign_jobs_to_workers():
     when possible — if no specialist is idle, any idle worker is used.
     """
     async def _assign():
-        async with SessionLocal() as db:
+        async with worker_session() as db:
             # Get queued jobs sorted by PRIORITY (highest first), then FIFO for ties
             result = await db.execute(
                 select(JobRecord)

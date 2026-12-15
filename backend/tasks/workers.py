@@ -2,11 +2,11 @@ import asyncio
 import random
 
 from core.celery_app import celery_app
-from models.database import SessionLocal
 from models.domain import JobRecord, WorkerNode
 from services.classifier import classifier
 from services.llm import analyze_error
 from services.parser import extract_error_block
+from tasks.database import worker_session
 from tasks.scheduler import dummy_logs, run_async
 
 
@@ -15,7 +15,7 @@ def process_job(job_id: int, worker_id: str):
     """Simulates a worker processing a job through its stages."""
     
     async def _process():
-        async with SessionLocal() as db:
+        async with worker_session() as db:
             # 1. Checkout stage
             await asyncio.sleep(2)
             job = await db.get(JobRecord, job_id)

@@ -1,31 +1,20 @@
-const API_BASE_URL = 'http://localhost:8000/api/v1';
+const configured = import.meta.env.VITE_API_BASE_URL?.trim()
+export const apiBase = (
+  configured || (import.meta.env.DEV ? 'http://localhost:8000/api/v1' : '/api/v1')
+).replace(/\/+$/, '')
 
-export const fetchJobs = async () => {
-  const response = await fetch(`${API_BASE_URL}/jobs?limit=30`);
-  if (!response.ok) throw new Error('Failed to fetch jobs');
-  return response.json();
-};
+export const endpoints = {
+  runs: ['CI failures', '/ci-runs?limit=20'],
+  jobs: ['Builds', '/jobs?limit=30'],
+  queue: ['Queue', '/jobs/queue'],
+  workers: ['Workers', '/workers'],
+  status: ['Simulator status', '/status'],
+}
 
-export const fetchWorkers = async () => {
-  const response = await fetch(`${API_BASE_URL}/workers`);
-  if (!response.ok) throw new Error('Failed to fetch workers');
-  return response.json();
-};
-
-export const fetchQueuedJobs = async () => {
-  const response = await fetch(`${API_BASE_URL}/jobs/queue`);
-  if (!response.ok) throw new Error('Failed to fetch priority queue');
-  return response.json();
-};
-
-export const fetchCIRuns = async () => {
-  const response = await fetch(`${API_BASE_URL}/ci-runs?limit=20`);
-  if (!response.ok) throw new Error('Failed to fetch CI runs');
-  return response.json();
-};
-
-export const fetchStatus = async () => {
-  const response = await fetch(`${API_BASE_URL}/status`);
-  if (!response.ok) throw new Error('Failed to fetch status');
-  return response.json();
-};
+export async function request(path, signal) {
+  const response = await fetch(apiBase + path, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+  })
+  if (!response.ok) throw new Error('HTTP ' + response.status)
+  return response.json()
+}

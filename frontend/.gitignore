@@ -52,3 +52,6 @@ backend/github_repos/
 
 # Local debug output
 backend/uvicorn-*.log
+
+/test-results/
+/playwright-report/

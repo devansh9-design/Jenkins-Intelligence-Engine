@@ -1,16 +1,15 @@
-# React + Vite
+# CI Failure Intelligence dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Run `npm ci` with Node 20.19+ on the 20.x line or Node 22.12+.
 
-Currently, two official plugins are available:
+- **Standalone demo** — `npm run demo` serves three illustrative failures and the benchmark report. No backend or account is required.
+- **Connected dashboard** — `npm run dev` connects to `http://localhost:8000/api/v1` by default. See the [backend setup](../README.md#running-it-locally).
+- **Frontend checks** — run `npm run lint`, `npx playwright install chromium`, `npm test` and `npm run build`. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Hosting
 
-## React Compiler
+For a static public demo, set the project root to `frontend`, build with `npm run build:demo`, and publish `dist/`. The build uses only sample data and published benchmark numbers. No backend, worker or AI service is needed.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+For a connected deployment use `npm run build`. The default API path is `/api/v1` on the same origin. To use a separate host, set `VITE_API_BASE_URL` at build time to the full API prefix, including `/api/v1`. Vite exposes these values in the browser. Keep provider credentials on the backend. Use a protected environment for real logs.
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The connected views refresh each resource three seconds after its previous request settles. Requests time out after eight seconds. A partial outage shows **Degraded**, a complete outage shows **Disconnected**, and previously received data stays visible during recovery.
