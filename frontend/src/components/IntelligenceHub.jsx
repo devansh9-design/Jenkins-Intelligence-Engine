@@ -21,7 +21,7 @@ const IntelligenceHub = ({ failedJobs }) => {
         <span className="status-badge status-failed">Failed: {activeJob.job_name}</span>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', flex: 1, minHeight: 0 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,260px),1fr))', gap: '1rem', flex: 1, minHeight: 0 }}>
         {/* Log Viewer */}
         <div style={{ display: 'flex', flexDirection: 'column', background: 'var(--bg-color)', borderRadius: '8px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
           <div style={{ padding: '0.5rem 1rem', background: 'var(--bg-glass)', borderBottom: '1px solid var(--border-color)', fontSize: '0.8rem', fontWeight: 600 }}>

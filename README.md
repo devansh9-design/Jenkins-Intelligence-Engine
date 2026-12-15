@@ -1,10 +1,30 @@
-# Jenkins Log Intelligence Engine
+# CI Failure Intelligence
 
-Failure analysis for **real GitHub Actions runs**, plus a CI/CD scheduling simulator. When a workflow run fails, the engine downloads the failed jobs' logs from GitHub, finds the failed step, cuts a short excerpt around the error, tags it with a rule-based classifier and asks a free LLM for a likely root cause and fix. The simulator half (priority queue, language-matched workers) is still there for demos.
+Inspect a failed GitHub Actions job, see the relevant log lines, and review a suggested fix. The dashboard separates real workflow failures from a simulator for priority scheduling and worker allocation.
+
+![Demo showing a failed pagination test, the assertion from the log and a suggested fix](docs/dashboard.png)
+
+## Try the demo
+
+Run these commands with Node 20.19+ on the 20.x line or Node 22.12+.
+
+```bash
+cd frontend
+npm ci
+npm run demo
+```
+
+Open the local URL printed by Vite. Choose **example/web** to inspect a React dependency conflict or **example/ui** for TypeScript errors. The examples use [test fixtures](backend/tests/fixtures) and illustrative diagnoses. No GitHub account, AI provider or backend is needed. [Static hosting and connected setup](frontend/README.md)
+
+## What the benchmark measures
+
+The [held-out evaluation](docs/DESIGN-phase1.md#measured-accuracy-held-out-december-2026) covers **53 failed jobs across five repositories**. All 39 explicit rule predictions matched the labels. The rules abstained on 14 jobs. Reviewers judged 36 of 53 Ollama root causes correct.
+
+Two pytest failures repeated across a test matrix account for 38 jobs. Excluding pytest, the rules matched 7 of 15 labels including unknowns, and Ollama identified 10 of 15 causes. The Benchmarks view shows the per-repository breakdown.
 
 > **What is real and what is simulated.**
-> **Real:** `workflow_run` webhook intake with HMAC verification, log download from the GitHub API (302 redirect, last 10 MB kept, retries, rate-limit backoff), Actions log parsing, secret redaction, rule classification, LLM analysis, the backfill CLI and the "Real CI failures" dashboard panel.
-> **Still simulated (until Phase 2):** the build runners. Simulator jobs step through checkout → build → test with fixed delays, about 20% fail at random with a sample log, and worker CPU and memory figures are random. Fake pushes are only generated when `SIMULATION_MODE=true`, and the dashboard then shows a **SIMULATION MODE** badge. No Jenkins server is involved.
+> **Real:** `workflow_run` webhook intake with HMAC verification, log download from the GitHub API (302 redirect, last 10 MB kept, retries, rate-limit backoff), Actions log parsing, secret redaction, rule classification, LLM analysis, the backfill CLI and the "CI failures" dashboard panel.
+> **Still simulated (until Phase 2):** the build runners. Simulator jobs step through checkout → build → test with fixed delays, about 20% fail at random with a sample log, and worker CPU and memory figures are random. Fake pushes are only generated when `SIMULATION_MODE=true`, and the Simulator tab shows whether automatic pushes are on. No Jenkins server is involved.
 
 ## How it works
 
@@ -29,7 +49,7 @@ flowchart LR
 4. **Parsing.** `parse_actions_log` strips BOMs, timestamps and ANSI codes, splits the log into steps on `##[group]Run …` markers and builds an excerpt of at most 8 KB: the `##[error]` lines, about 30 lines of context before the first one, the start of the failed step, and failure-looking lines from the part in between.
 5. **Classification.** `backend/rules.yaml` holds **9 categories and 63 plain-text patterns**: `timeout`, `out_of_memory`, `dependency_error`, `test_failure`, `lint_type_error`, plus the simulator's original `env_issue`, `flaky_test`, `syntax_error` and `build_failure`. The first matching rule wins, so specific rules come before generic ones.
 6. **LLM analysis (free providers only).** `redact()` masks tokens, keys, URL credentials and `password=…` values first. The excerpt goes to Groq's free tier (Llama 3.1 8B), then, if Groq is not configured, fails or returns something invalid, to a local [Ollama](https://ollama.com) model, then to a fixed "review the logs manually" message. Every answer is validated against `{root_cause, suggested_fix, confidence: low|medium|high}`, and the provider that answered is stored with it.
-7. **Dashboard.** The React app polls the API. The "Real CI failures" panel shows repo, workflow, branch, short SHA, failed step, tag, an expandable root cause and fix, and a link to the run on GitHub. The simulator panels (pipeline, priority queue, workers) are unchanged.
+7. **Dashboard.** The React app polls the API. The "CI failures" panel shows repo, workflow, branch, short SHA, failed step, tag, an expandable root cause and fix, and a link to the run on GitHub. Expand a job to load its log excerpt on demand. The Simulator tab has separate counts, pipeline, queue and workers.
 
 For the design reasoning, see [docs/DESIGN-phase1.md](docs/DESIGN-phase1.md).
 
@@ -47,7 +67,7 @@ For the design reasoning, see [docs/DESIGN-phase1.md](docs/DESIGN-phase1.md).
 
 ## Running it locally
 
-Needs Python 3.11+ and Node 18+. By default everything runs on SQLite, so Redis is optional.
+Needs Python 3.11+ and Node 20.19+ (20.x) or 22.12+. By default everything runs on SQLite, so Redis is optional.
 
 ```bash
 # Backend
@@ -69,7 +89,7 @@ celery -A core.celery_app beat -l info                # scheduler tick; fake pus
 and from `frontend/`:
 
 ```bash
-npm install && npm run dev    # http://localhost:5173
+npm ci && npm run dev    # http://localhost:5173
 ```
 
 ### LLM setup (free)
@@ -104,7 +124,7 @@ To measure the rules and the LLM, label the exported jobs and run `python -m scr
    - Secret: the same value as `WEBHOOK_SECRET` in `backend/.env`
    - Events: **Let me select individual events → Workflow runs** (untick Pushes)
 3. GitHub sends a `ping` right away; the webhook page should show a green tick (`200`).
-4. Push a commit that breaks CI. When the run completes, the webhook gets `202`, the Celery worker fetches and analyses the logs, and the failure appears in the "Real CI failures" panel.
+4. Push a commit that breaks CI. When the run completes, the webhook gets `202`, the Celery worker fetches and analyses the logs, and the failure appears in the "CI failures" panel.
 
 Only select **Workflow runs**. A `push` event still creates a simulated build job (the simulator's behaviour), which is not what you want on a real repo.
 
@@ -114,7 +134,7 @@ Only select **Workflow runs**. A `push` event still creates a simulated build jo
 cd backend && pip install -r requirements.txt -r requirements-dev.txt && ruff check . && pytest -q
 ```
 
-There are 169 tests and none of them use the network: GitHub is an `httpx.MockTransport` and the LLM is stubbed. They cover priority scoring, HMAC verification and the simulator webhook (the original 41), and for Phase 1: the `workflow_run` webhook (signed, unsigned, tampered, ignored actions and conclusions, `202`, redelivery idempotency), the log client (302 follow without the token, 10 MB cap, retries on 502, 404/410, rate-limit backoff), `parse_actions_log` on realistic fixtures (pytest failure, npm ERESOLVE, TypeScript errors, job timeout), classifier rules and their order, `redact()`, the LLM output contract and fallback chain, the backfill CLI with `--export`, the `ci-runs` API and the `SIMULATION_MODE` beat schedule. GitHub Actions runs them on every push, together with `ruff check` (rules pinned in `backend/ruff.toml`) and the frontend lint and build.
+There are 170 backend tests and none of them use the network: GitHub is an `httpx.MockTransport` and the LLM is stubbed. They cover priority scoring, HMAC verification and the simulator webhook (the original 41), and for Phase 1: the `workflow_run` webhook (signed, unsigned, tampered, ignored actions and conclusions, `202`, redelivery idempotency), the log client (302 follow without the token, 10 MB cap, retries on 502, 404/410, rate-limit backoff), `parse_actions_log` on realistic fixtures (pytest failure, npm ERESOLVE, TypeScript errors, job timeout), classifier rules and their order, `redact()`, the LLM output contract and fallback chain, the backfill CLI with `--export`, the `ci-runs` API and the `SIMULATION_MODE` beat schedule. GitHub Actions runs them on pull requests and pushes to main, together with `ruff check` (rules pinned in `backend/ruff.toml`) and frontend lint, Playwright checks and builds. [Run the frontend checks locally](frontend/README.md).
 
 ## Tech stack
 
