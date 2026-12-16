@@ -16,7 +16,7 @@ from pydantic import BaseModel, ValidationError, field_validator
 from core.config import settings
 from services.redact import redact
 
-groq_client = Groq(api_key=settings.GROQ_API_KEY or "unset")
+groq_client = Groq(api_key=settings.GROQ_API_KEY or "unset", timeout=12, max_retries=0)
 
 FALLBACK_ANALYSIS = {
     "root_cause": "LLM analysis failed.",

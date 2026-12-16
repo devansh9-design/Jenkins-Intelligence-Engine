@@ -41,6 +41,7 @@ test('public runs, job steps, repository change and unavailable data', async ({ 
   await page.getByRole('button', { name: 'Failures (1)' }).click()
   await expect(page.locator('.run')).toHaveCount(1)
   await page.getByRole('button', { name: /Tests #7/ }).click()
+  await expect(page.locator(".job-details")).toBeFocused()
   await expect(page.getByText('Run pytest')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   await page.getByRole('textbox').fill('https://github.com/example/none')

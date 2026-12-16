@@ -2,11 +2,19 @@
 
 [**Explore live workflows**](https://ci-failure-intelligence.onrender.com/#workflows) · [Try a sample failure](https://ci-failure-intelligence.purpleherb256.chatgpt.site/#demo) · [Benchmark results](https://ci-failure-intelligence.purpleherb256.chatgpt.site/#benchmarks)
 
-Trace a GitHub Actions failure from a workflow run to the failing step, log evidence and a suggested fix.
+A **React, FastAPI and PostgreSQL** dashboard for debugging GitHub Actions. Inspect job steps, classify failed builds and review redacted evidence before requesting an AI explanation.
 
-**Try it without signing in.** Open Workflows and select a run in the history strip to inspect jobs and steps. If all recent builds passed, open Demo and select the pagination test to see why it returned seven results instead of ten.
+**Try it without signing in.** Open [Workflows](https://ci-failure-intelligence.onrender.com/#workflows), choose **Failures**, then select a run. The public view shows job steps. Connected users can analyze logs from installed public repositories. The [sample failure](https://ci-failure-intelligence.purpleherb256.chatgpt.site/#demo) shows a diagnosis without requiring an account.
 
-![Public workflow history and job details for this repository](docs/workflows.png)
+![Failure filter and the failing pagination step on the isolated QA branch](docs/workflows.png)
+
+## A failure you can reproduce
+
+On a separate QA branch, a pagination function returned nine items when a test requested ten. The dashboard identified the failing step and the local classifier labelled the assertion as a test failure. The slice stopped one item early. Changing `items[:size - 1]` to `items[:size]` restored the expected count.
+
+[Failed run](https://github.com/devansh9-design/Jenkins-Intelligence-Engine/actions/runs/49767806179) · [One-line fix and updated test labels](https://github.com/devansh9-design/Jenkins-Intelligence-Engine/commit/3793711) · [Passing run](https://github.com/devansh9-design/Jenkins-Intelligence-Engine/actions/runs/49768089185)
+
+This deliberate failure is included in the repository-wide metrics while it remains among the latest 20 runs. The workflow only runs on `qa/controlled-failure`.
 
 ## How the connected dashboard works
 
