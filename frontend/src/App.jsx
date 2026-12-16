@@ -1,3 +1,5 @@
+import Repositories from './components/Repositories'
+import Workflows from './components/Workflows'
 import { useState } from 'react'
 import RealCIFailures from './components/RealCIFailures'
 import Simulator from './components/Simulator'
@@ -6,7 +8,12 @@ import { endpoints } from './services/api'
 import { useDashboard } from './services/useDashboard'
 
 const demoOnly = import.meta.env.VITE_DEMO_ONLY === 'true'
-const tabs = demoOnly ? ['Demo', 'Benchmarks'] : ['CI failures', 'Simulator', 'Demo', 'Benchmarks']
+const accounts = import.meta.env.MODE === 'github'
+const tabs = demoOnly
+  ? ['Demo', 'Benchmarks']
+  : accounts
+    ? ['Repositories', 'Workflows', 'Demo', 'Benchmarks']
+    : ['Workflows', 'CI failures', 'Simulator', 'Demo', 'Benchmarks']
 
 function Benchmarks() {
   return (
@@ -146,7 +153,11 @@ export default function App() {
         ))}
       </nav>
       <main className="stack">
-        {tab === 'Demo' ? (
+        {tab === 'Repositories' ? (
+          <Repositories />
+        ) : tab === 'Workflows' ? (
+          <Workflows />
+        ) : tab === 'Demo' ? (
           <>
             <p>
               Interactive demo · Sample logs from test fixtures with illustrative diagnoses. Choose a run to

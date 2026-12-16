@@ -21,7 +21,7 @@ async function setup(page) {
 test('a failed workers request leaves failure details readable', async ({ page }) => {
   const state = await setup(page)
   state.workers = true
-  await page.goto('/')
+  await page.goto('/#ci-failures')
   await expect(page.getByRole('status')).toContainText('Degraded')
   await page.getByRole('button', { name: /pagination test/ }).click()
   await expect(page.locator('pre')).toContainText('assert 7')
@@ -33,7 +33,7 @@ test('a failed workers request leaves failure details readable', async ({ page }
 
 test('lost connection preserves the last data and recovers on the next poll', async ({ page }) => {
   const state = await setup(page)
-  await page.goto('/')
+  await page.goto('/#ci-failures')
   const health = page.getByRole('status')
   await expect(health).toContainText('Live')
   state.offline = true
@@ -48,7 +48,7 @@ test('lost connection preserves the last data and recovers on the next poll', as
 test('mobile keeps CI and simulator counts separate and panels visible', async ({ page }) => {
   await setup(page)
   await page.setViewportSize({ width: 360, height: 810 })
-  await page.goto('/')
+  await page.goto('/#ci-failures')
   await expect(page.locator('.metrics b').first()).toHaveText('3')
   expect((await page.locator('article').boundingBox()).width).toBeGreaterThan(280)
   await page.getByText('Simulator', { exact: true }).click()

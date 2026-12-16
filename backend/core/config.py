@@ -7,6 +7,13 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     model_config = ConfigDict(env_file=".env", extra="ignore")
 
+    DASHBOARD_MODE: str = "local"
+    DASHBOARD_ORIGIN: str = "http://localhost:5173"
+    GITHUB_APP_SLUG: str = ""
+    GITHUB_CLIENT_ID: str = ""
+    GITHUB_CLIENT_SECRET: str = ""
+    DASHBOARD_KEY: str = ""
+
     PROJECT_NAME: str = "Jenkins Log Intelligence Engine"
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
     REDIS_URL: str = os.getenv("REDIS_URL", "sqla+sqlite:///celery_broker.sqlite")

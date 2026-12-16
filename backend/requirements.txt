@@ -9,3 +9,4 @@ groq
 pyyaml
 httpx
 python-dotenv
+cryptography>=44

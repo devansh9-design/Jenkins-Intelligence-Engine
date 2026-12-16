@@ -4,6 +4,8 @@
 
 Inspect a failed GitHub Actions job, see the relevant log lines, and review a suggested fix. The dashboard separates real workflow failures from a simulator for priority scheduling and worker allocation.
 
+Track recent public Actions runs in **Workflows** or [connect a GitHub App](docs/github-app.md) to save a repository per account and inspect job steps. Both live views require running the app locally or hosting it yourself.
+
 ![Demo showing a failed pagination test, the assertion from the log and a suggested fix](docs/dashboard.png)
 
 ## Try the demo
@@ -136,7 +138,7 @@ Only select **Workflow runs**. A `push` event still creates a simulated build jo
 cd backend && pip install -r requirements.txt -r requirements-dev.txt && ruff check . && pytest -q
 ```
 
-There are 170 backend tests and none of them use the network: GitHub is an `httpx.MockTransport` and the LLM is stubbed. They cover priority scoring, HMAC verification and the simulator webhook (the original 41), and for Phase 1: the `workflow_run` webhook (signed, unsigned, tampered, ignored actions and conclusions, `202`, redelivery idempotency), the log client (302 follow without the token, 10 MB cap, retries on 502, 404/410, rate-limit backoff), `parse_actions_log` on realistic fixtures (pytest failure, npm ERESOLVE, TypeScript errors, job timeout), classifier rules and their order, `redact()`, the LLM output contract and fallback chain, the backfill CLI with `--export`, the `ci-runs` API and the `SIMULATION_MODE` beat schedule. GitHub Actions runs them on pull requests and pushes to main, together with `ruff check` (rules pinned in `backend/ruff.toml`) and frontend lint, Playwright checks and builds. [Run the frontend checks locally](frontend/README.md).
+There are 174 backend tests and none of them use the network: GitHub is an `httpx.MockTransport` and the LLM is stubbed. They cover priority scoring, HMAC verification and the simulator webhook (the original 41), and for Phase 1: the `workflow_run` webhook (signed, unsigned, tampered, ignored actions and conclusions, `202`, redelivery idempotency), the log client (302 follow without the token, 10 MB cap, retries on 502, 404/410, rate-limit backoff), `parse_actions_log` on realistic fixtures (pytest failure, npm ERESOLVE, TypeScript errors, job timeout), classifier rules and their order, `redact()`, the LLM output contract and fallback chain, the backfill CLI with `--export`, the `ci-runs` API and the `SIMULATION_MODE` beat schedule. GitHub Actions runs them on pull requests and pushes to main, together with `ruff check` (rules pinned in `backend/ruff.toml`) and frontend lint, Playwright checks and builds. [Run the frontend checks locally](frontend/README.md).
 
 ## Tech stack
 

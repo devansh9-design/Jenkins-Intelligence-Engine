@@ -91,3 +91,20 @@ class CIFailedJob(Base):
     error_message = Column(Text, nullable=True)      # e.g. logs expired (404/410)
 
     run = relationship("CIRun", back_populates="failed_jobs")
+
+
+class DashboardSession(Base):
+    __tablename__ = "dashboard_sessions"
+
+    digest = Column(String(64), primary_key=True)
+    github_id = Column(BigInteger, nullable=False)
+    login = Column(String, nullable=False)
+    encrypted_token = Column(Text, nullable=False)
+    expires = Column(BigInteger, nullable=False, index=True)
+
+
+class RepositoryChoice(Base):
+    __tablename__ = "repository_choices"
+
+    github_id = Column(BigInteger, primary_key=True)
+    repository_id = Column(BigInteger, nullable=False)

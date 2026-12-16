@@ -1,0 +1,191 @@
+import { useEffect, useState } from 'react'
+import { github, repositoryName, duration, summarize } from '../services/workflows'
+
+const initial = 'devansh9-design/Jenkins-Intelligence-Engine'
+
+function useGitHub(repo, path, key, refresh, repoId) {
+  const [result, setResult] = useState({})
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer
+    async function load(first = false) {
+      if (first || !document.hidden) {
+        try {
+          const data = await github(repo, path, key, controller.signal, repoId)
+          if (controller.signal.aborted) return
+          setResult({ data, updated: new Date(), error: null })
+        } catch (error) {
+          if (controller.signal.aborted) return
+          setResult((old) => ({
+            ...(repoId && [401, 403, 404].includes(error.status) ? {} : old),
+            error: error.message || 'Could not reach GitHub.',
+          }))
+          if (!refresh || [401, 403, 404, 429].includes(error.status)) return
+        }
+      }
+      if (refresh) timer = setTimeout(load, 180000)
+    }
+    timer = setTimeout(() => load(true), 0)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [repo, path, key, refresh, version, repoId])
+  return { ...result, reload: () => setVersion((n) => n + 1) }
+}
+
+function Jobs({ repo, run, repoId }) {
+  const { data, error, reload } = useGitHub(
+    repo,
+    'runs/' + run.id + '/attempts/' + run.run_attempt + '/jobs?per_page=100',
+    'jobs',
+    run.status !== 'completed',
+    repoId,
+  )
+  return (
+    <article className="glass-panel">
+      <div className="line">
+        <h2>
+          {run.name} #{run.run_number}
+        </h2>
+        <a href={'https://github.com/' + repo + '/actions/runs/' + run.id} target="_blank" rel="noreferrer">
+          Open run on GitHub
+        </a>
+      </div>
+      <p>{run.display_title}</p>
+      <p>
+        {run.head_branch} · {run.head_sha?.slice(0, 7)} · Attempt {run.run_attempt}
+      </p>
+      {error && (
+        <div role="alert" className="notice">
+          {error} <button onClick={reload}>Retry jobs</button>
+        </div>
+      )}
+      {!error && !data && <p>Loading jobs…</p>}
+      {data?.length === 0 && <p>No jobs reported yet.</p>}
+      {data?.map((job) => (
+        <section key={job.id} className="job">
+          <div className="line">
+            <strong>{job.name}</strong>
+            <span>{job.conclusion || job.status}</span>
+          </div>
+          <p>{job.runner_name || 'Runner pending'}</p>
+          {job.steps?.map((step) => (
+            <p key={step.number} className="line">
+              <span>{step.name}</span>
+              <span className={step.conclusion === 'failure' ? 'problem' : 'state'}>
+                {step.conclusion || step.status}
+              </span>
+            </p>
+          ))}
+        </section>
+      ))}
+      {data?.length === 100 && <p>Showing the first 100 jobs. Open GitHub for the complete run.</p>}
+    </article>
+  )
+}
+
+export function Monitor({ repo, repoId }) {
+  const { data, updated, error, reload } = useGitHub(repo, 'runs?per_page=20', 'workflow_runs', true, repoId)
+  const [selected, select] = useState(null)
+  const current = data?.find((run) => run.id === selected)
+  return (
+    <>
+      <div className="line">
+        <p>
+          {repo} · {updated ? 'Updated ' + updated.toLocaleTimeString() : 'GitHub Actions'}
+        </p>
+        <button onClick={reload}>Refresh runs</button>
+      </div>
+      {error && (
+        <p role="alert" className="notice">
+          {error} {data && 'Showing previous results.'}
+        </p>
+      )}
+      {!data && !error && <p>Loading workflow runs…</p>}
+      {data?.length === 0 && <p>No GitHub Actions runs found.</p>}
+      {!!data?.length && (
+        <>
+          <div className="metrics">
+            {Object.entries(summarize(data)).map(([label, value]) => (
+              <div key={label}>
+                {label}
+                <b>{value}</b>
+              </div>
+            ))}
+          </div>
+          <p>
+            Latest {data.length} runs. Rates and durations include successes, failures and timeouts. Duration
+            uses the start and last update times. Visible pages refresh every three minutes.
+          </p>
+          <div className="workspace">
+            <div className="glass-panel run-list">
+              <h2>Recent workflows</h2>
+              {data.map((run) => (
+                <button
+                  className="run"
+                  key={run.id}
+                  aria-pressed={selected === run.id}
+                  onClick={() => select(run.id)}
+                >
+                  <span className="line">
+                    <strong>
+                      {run.name} #{run.run_number}
+                    </strong>
+                    <span className={run.conclusion === 'failure' ? 'problem' : 'state'}>
+                      {run.conclusion || run.status}
+                    </span>
+                  </span>
+                  <span>
+                    {run.head_branch} · {new Date(run.created_at).toLocaleString()}{' '}
+                    {duration(run) !== null && '· ' + duration(run) + 's'}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {current ? (
+              <Jobs
+                key={[current.id, current.run_attempt, current.status, current.updated_at].join('/')}
+                repo={repo}
+                run={current}
+                repoId={repoId}
+              />
+            ) : (
+              <div className="glass-panel">
+                <h2>Job details</h2>
+                <p>Choose a workflow run to inspect its runner, steps and results.</p>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+export default function Workflows() {
+  const [repo, setRepo] = useState(initial)
+  const [error, setError] = useState(false)
+  return (
+    <>
+      <form
+        className="repo-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const name = repositoryName(e.currentTarget.elements.repository.value)
+          setError(!name)
+          if (name) setRepo(name)
+        }}
+      >
+        <label>
+          Public GitHub repository
+          <input name="repository" defaultValue={initial} required placeholder="owner/repository" />
+        </label>
+        <button>Load workflows</button>
+      </form>
+      {error && <p role="alert">Enter owner/repository or a GitHub repository URL.</p>}
+      <Monitor key={repo} repo={repo} />
+    </>
+  )
+}

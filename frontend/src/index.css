@@ -464,3 +464,36 @@ progress {
     padding: 12px;
   }
 }
+
+.repo-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.repo-form label {
+  flex: 1 1 320px;
+  min-width: 0;
+  font-size: 0.86rem;
+  color: #c4cee0;
+}
+.repo-form input,
+.repo-form select,
+.repo-form button {
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  background: #111524;
+  color: white;
+  border: 1px solid #586177;
+  font: inherit;
+}
+.repo-form input {
+  margin-top: 8px;
+}
+.repo-form button {
+  width: auto;
+  background: #2458d8;
+  border-color: #4477f4;
+  font-size: 0.86rem;
+}
