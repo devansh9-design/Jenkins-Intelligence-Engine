@@ -6,6 +6,7 @@ called. Leave GROQ_API_KEY empty to run fully locally.
 """
 
 import json
+import logging
 from typing import Any, Literal
 
 import httpx
@@ -109,9 +110,10 @@ def analyze_error(log_content: str, failure_tag: str) -> dict:
             result = parse_analysis(response.choices[0].message.content)
             if result is not None:
                 return {**result, "provider": "groq"}
-            print("Groq returned an invalid analysis. Falling back to Ollama.")
+            logging.warning("Groq returned an invalid analysis. Falling back to Ollama.")
         except Exception as e:  # noqa: BLE001 - any provider failure must fall through to the next one
-            print(f"Groq API failed: {type(e).__name__}. Falling back to Ollama.")
+            logging.warning("Groq API failed: %s status=%s code=%s", type(e).__name__,
+                            getattr(e, "status_code", None), getattr(e, "code", None))
     return fallback_analyze_error(prompt)
 
 

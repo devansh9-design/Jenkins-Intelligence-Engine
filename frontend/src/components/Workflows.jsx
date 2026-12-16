@@ -46,7 +46,7 @@ function Jobs({ repo, run, repoId, diagnostics }) {
     repoId,
   )
   return (
-    <article className="glass-panel">
+    <article className="glass-panel job-details" tabIndex={-1}>
       <div className="line">
         <h2>
           {run.name} #{run.run_number}
@@ -94,8 +94,17 @@ function Jobs({ repo, run, repoId, diagnostics }) {
 export function Monitor({ repo, repoId, diagnostics = false }) {
   const { data, updated, error, reload } = useGitHub(repo, 'runs?per_page=20', 'workflow_runs', true, repoId)
   const [selected, select] = useState(null)
+  const [failuresOnly, filterFailures] = useState(false)
+  const failures = data?.filter(failed) ?? []
+  function inspect(id) {
+    select(id)
+    if (window.matchMedia('(max-width:850px)').matches) {
+      requestAnimationFrame(() => document.querySelector('.job-details')?.focus())
+    }
+  }
   const current =
-    selected === null && diagnostics ? data?.find(failed) : data?.find((run) => run.id === selected)
+    (failuresOnly ? failures : data)?.find((run) => run.id === selected) ??
+    (diagnostics || failuresOnly ? failures[0] : null)
   return (
     <>
       <div className="line">
@@ -128,37 +137,48 @@ export function Monitor({ repo, repoId, diagnostics = false }) {
                 className={failed(run) ? 'bad' : run.conclusion === 'success' ? 'good' : 'other'}
                 title={run.name + ' #' + run.run_number + ' · ' + (run.conclusion || run.status)}
                 aria-label={'Inspect run ' + run.run_number + ' ' + (run.conclusion || run.status)}
-                onClick={() => select(run.id)}
+                onClick={() => {
+                  filterFailures(false)
+                  inspect(run.id)
+                }}
               />
             ))}
           </div>
           <p className="caption">
             Latest {data.length} runs. Rates and durations include successes, failures and timeouts. Duration
-            uses the start and last update times. Visible pages refresh every three minutes.
+            uses the start and last update times. Refreshes every three minutes while visible.
           </p>
           {diagnostics && (
             <p className="caption">
-              Monitoring while this page is open. The first failed job in the latest failed run is analyzed
-              locally unless you select another run.
+              The latest failure opens automatically. The server checks the first failed job locally. You
+              choose whether to send evidence to AI.
             </p>
           )}
           <div className="workspace">
             <div className="glass-panel run-list">
-              <h2>Recent workflows</h2>
-              {data.map((run) => (
+              <div className="line">
+                <h2>Recent workflows</h2>
+                <button
+                  className="failure-filter"
+                  aria-pressed={failuresOnly}
+                  onClick={() => filterFailures(!failuresOnly)}
+                >
+                  {failuresOnly ? 'Show all' : 'Failures (' + failures.length + ')'}
+                </button>
+              </div>
+              {failuresOnly && !failures.length && <p>No failures in the latest {data.length} runs.</p>}
+              {(failuresOnly ? failures : data).map((run) => (
                 <button
                   className="run"
                   key={run.id}
                   aria-pressed={current?.id === run.id}
-                  onClick={() => select(run.id)}
+                  onClick={() => inspect(run.id)}
                 >
                   <span className="line">
                     <strong>
                       {run.name} #{run.run_number}
                     </strong>
-                    <span className={run.conclusion === 'failure' ? 'problem' : 'state'}>
-                      {run.conclusion || run.status}
-                    </span>
+                    <span className={failed(run) ? 'problem' : 'state'}>{run.conclusion || run.status}</span>
                   </span>
                   <span>
                     {run.head_branch} · {new Date(run.created_at).toLocaleString()}{' '}

@@ -37,13 +37,15 @@ async def check_release():
                     logger.info("Release check: %s marker recovered and removed", engine.dialect.name)
                 else:
                     logger.warning("Release check: missing marker")
-                return
-            if row:
+                    return
+            elif row:
                 logger.info("Release check: already ran")
                 return
-            db.add(RepositoryChoice(github_id=MARKER, repository_id=JOB))
-            await db.commit()
-            logger.info("Release check: %s marker committed", engine.dialect.name)
+            else:
+                db.add(RepositoryChoice(github_id=MARKER, repository_id=JOB))
+                await db.commit()
+                logger.info("Release check: %s marker committed", engine.dialect.name)
+                return
 
         from services.llm import analyze_error
 
