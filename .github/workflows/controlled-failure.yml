@@ -1,0 +1,20 @@
+name: Diagnostic test (intentional failure)
+on:
+  push:
+    branches: [qa/controlled-failure]
+permissions: {}
+jobs:
+  pagination:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reproduce a pagination regression
+        run: |
+          python3 - <<'PY'
+          def page(items, size):
+              return items[:size - 1]
+
+          expected = 10
+          actual = len(page(range(20), expected))
+          assert actual == expected, f"FAILED tests/test_pagination.py::test_page_size expected {expected} items, received {actual}"
+          PY
