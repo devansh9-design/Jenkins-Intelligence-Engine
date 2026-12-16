@@ -43,9 +43,10 @@ def create_app():
     def get_status():
         return {"simulation_mode": settings.SIMULATION_MODE}
 
-    @app.get("/")
-    def read_root():
-        return {"message": f"Welcome to {settings.PROJECT_NAME}"}
+    if settings.DASHBOARD_MODE == "local":
+        @app.get("/")
+        def read_root():
+            return {"message": f"Welcome to {settings.PROJECT_NAME}"}
 
     return app
 
