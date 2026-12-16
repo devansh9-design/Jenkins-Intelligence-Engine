@@ -1,4 +1,4 @@
-name: Diagnostic test (intentional failure)
+name: Diagnostic test (fixed pagination)
 on:
   push:
     branches: [qa/controlled-failure]
@@ -8,11 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Reproduce a pagination regression
+      - name: Verify pagination returns a full page
         run: |
           python3 - <<'PY'
           def page(items, size):
-              return items[:size - 1]
+              return items[:size]
 
           expected = 10
           actual = len(page(range(20), expected))
