@@ -16,10 +16,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with engine.begin() as conn:
         # Create all tables (in a real app, use alembic migrations)
         await conn.run_sync(Base.metadata.create_all)
-    if settings.DASHBOARD_MODE == "github":
-        from services.release_check import check_release
-
-        await check_release()
     yield
 
 

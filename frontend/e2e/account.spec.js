@@ -32,6 +32,14 @@ test('account onboarding, saved selection, workflow details and sign out', async
         return route.fulfill({ status: 204 })
       case 'POST repositories/42/jobs/2/diagnosis':
         return json({
+          ai_available: true,
+          ai:
+            new URL(req.url()).searchParams.get('ai') === 'true'
+              ? {
+                  root_cause: 'Pagination returned nine items.',
+                  suggested_fix: 'Correct the slice endpoint.',
+                }
+              : null,
           category: 'test_failure',
           method: 'Local rules',
           evidence: ['AssertionError: expected 10'],
@@ -79,6 +87,9 @@ test('account onboarding, saved selection, workflow details and sign out', async
   await run.click()
   await expect(page.getByText('Run pytest', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  await expect(page.getByText('AI suggestion · Groq')).toHaveCount(0)
+  await page.getByRole('button', { name: /Send displayed evidence/ }).click()
+  await expect(page.getByText('Correct the slice endpoint.')).toBeVisible()
   await page.getByText('Forget selection').click()
   await expect(page.getByRole('combobox')).toHaveValue('')
   await expect(run).toHaveCount(0)
