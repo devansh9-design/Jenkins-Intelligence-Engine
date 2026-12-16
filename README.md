@@ -4,7 +4,7 @@
 
 Inspect a failed GitHub Actions job, see the relevant log lines, and review a suggested fix. The dashboard separates real workflow failures from a simulator for priority scheduling and worker allocation.
 
-Track recent public Actions runs in **Workflows** or [connect a GitHub App](docs/github-app.md) to save a repository per account and inspect job steps. Both live views require running the app locally or hosting it yourself.
+Track recent public Actions runs in **Workflows** or [connect a GitHub App](docs/github-app.md) to save a repository per account and inspect job steps. The hosted demo includes public workflows. Account sign-in requires a configured backend.
 
 ![Demo showing a failed pagination test, the assertion from the log and a suggested fix](docs/dashboard.png)
 

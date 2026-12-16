@@ -8,7 +8,7 @@ Run `npm ci` with Node 20.19+ on the 20.x line or Node 22.12+.
 
 ## Hosting
 
-For a static public demo, set the project root to `frontend`, build with `npm run build:demo`, and publish `dist/`. The build uses only sample data and published benchmark numbers. No backend, worker or AI service is needed.
+For a static public demo, set the project root to `frontend`, build with `npm run build:demo`, and publish `dist/`. Demo and Benchmarks use bundled examples. Workflows requests live public data from GitHub when opened. No backend, worker or AI service is needed.
 
 For a connected deployment use `npm run build`. The default API path is `/api/v1` on the same origin. To use a separate host, set `VITE_API_BASE_URL` at build time to the full API prefix, including `/api/v1`. Vite exposes these values in the browser. Keep provider credentials on the backend. Use a protected environment for real logs.
 

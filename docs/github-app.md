@@ -2,7 +2,7 @@
 
 The Repositories tab lists repositories that both the signed-in user and the GitHub App can access. Choose one to see its latest 20 runs, then open a run for jobs and steps (up to 100 jobs). The dashboard remembers the selection per GitHub account. **Forget selection** clears the preference. **Sign out** ends the browser session. Manage installation permissions on GitHub.
 
-This mode reads workflow metadata only. It keeps the shared failure database, webhook handlers and simulator offline. The public Workflows tab still makes anonymous requests directly to GitHub. The hosted static demo uses sample data.
+This mode reads workflow metadata only. It keeps the shared failure database, webhook handlers and simulator offline. The public Workflows tab still makes anonymous requests directly to GitHub. The hosted Demo tab uses sample data.
 
 ## Local setup
 

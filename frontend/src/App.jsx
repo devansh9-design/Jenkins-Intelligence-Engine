@@ -10,7 +10,7 @@ import { useDashboard } from './services/useDashboard'
 const demoOnly = import.meta.env.VITE_DEMO_ONLY === 'true'
 const accounts = import.meta.env.MODE === 'github'
 const tabs = demoOnly
-  ? ['Demo', 'Benchmarks']
+  ? ['Demo', 'Workflows', 'Benchmarks']
   : accounts
     ? ['Repositories', 'Workflows', 'Demo', 'Benchmarks']
     : ['Workflows', 'CI failures', 'Simulator', 'Demo', 'Benchmarks']
