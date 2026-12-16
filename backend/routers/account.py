@@ -183,6 +183,7 @@ async def me(user=Depends(session), db: AsyncSession = Depends(get_db)):
     choice = await db.get(RepositoryChoice, user.github_id)
     return {
         "login": user.login,
+        "account_id": user.github_id,
         "selected": choice.repository_id if choice else None,
         "install_url": f"https://github.com/apps/{settings.GITHUB_APP_SLUG}/installations/new",
     }
@@ -250,3 +251,36 @@ async def runs(name=Depends(selected_repo), user=Depends(session)):
 @router.get("/repositories/{repo_id}/runs/{run_id}/attempts/{attempt}/jobs")
 async def jobs(run_id: int, attempt: int, name=Depends(selected_repo), user=Depends(session)):
     return await github(f"/repos/{name}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100", token_for(user))
+
+
+@router.post("/repositories/{repo_id}/jobs/{job_id}/diagnosis", dependencies=[Depends(require_origin)])
+async def diagnosis(job_id: int, ai: bool = False, name=Depends(selected_repo), user=Depends(session)):
+    from asyncio import to_thread
+
+    from services.diagnosis import diagnose
+    from services.github_actions import GitHubActionsClient, GitHubError
+
+    token = token_for(user)
+    repo = await github(f"/repos/{name}", token)
+    if repo.get("private", True):
+        raise HTTPException(403, "Diagnosis supports public repositories only")
+    job = await github(f"/repos/{name}/actions/jobs/{job_id}", token)
+    if job.get("conclusion") not in {"failure", "timed_out"}:
+        raise HTTPException(409, "Choose a failed or timed-out job")
+    try:
+        async with GitHubActionsClient(token=token, max_log_bytes=256_000, max_download_bytes=5_000_000,
+                                       max_retries=1, max_rate_limit_wait=2) as client:
+            log = await client.download_job_log(name, job_id)
+    except (GitHubError, httpx.HTTPError) as exc:
+        raise HTTPException(502, "Job log unavailable or expired") from exc
+    if log.incomplete:
+        raise HTTPException(422, "Log exceeds the analysis limit")
+    result = await to_thread(diagnose, log.text, job["conclusion"])
+    result["ai_available"] = bool(settings.GROQ_API_KEY and result["evidence"])
+    if ai and result["ai_available"]:
+        from services.llm import analyze_error
+
+        analysis = await to_thread(analyze_error, "\n".join(result["evidence"]), result["category"])
+        if analysis["provider"] == "groq":
+            result["ai"] = analysis
+    return result

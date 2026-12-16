@@ -1,10 +1,29 @@
 # CI Failure Intelligence
 
-[**Open the interactive demo**](https://ci-failure-intelligence.purpleherb256.chatgpt.site/) · [Benchmark results](https://ci-failure-intelligence.purpleherb256.chatgpt.site/#benchmarks)
+[**Explore live workflows**](https://ci-failure-intelligence.onrender.com/#workflows) · [Try a sample failure](https://ci-failure-intelligence.purpleherb256.chatgpt.site/#demo) · [Benchmark results](https://ci-failure-intelligence.purpleherb256.chatgpt.site/#benchmarks)
 
-Inspect a failed GitHub Actions job, see the relevant log lines, and review a suggested fix. The dashboard separates real workflow failures from a simulator for priority scheduling and worker allocation.
+Trace a GitHub Actions failure from a workflow run to the failing step, log evidence and a suggested fix.
 
-Track recent public Actions runs in **Workflows** or [connect a GitHub App](docs/github-app.md) to save a repository per account and inspect job steps. The hosted demo includes public workflows. Account sign-in requires a configured backend.
+**Try it without signing in.** Open Workflows and select a run in the history strip to inspect jobs and steps. If all recent builds passed, open Demo and select the pagination test to see why it returned seven results instead of ten.
+
+![Public workflow history and job details for this repository](docs/workflows.png)
+
+## How the connected dashboard works
+
+```mermaid
+flowchart LR
+    UI[React dashboard] -->|Public runs| GH[GitHub Actions]
+    UI -->|Session cookie| API[FastAPI]
+    API -->|App user access| GH
+    API --> DB[(PostgreSQL or SQLite)]
+    API -->|Failed public jobs| T[Parse and redact]
+    T --> R[Rules and similar errors]
+    T -->|User requests AI| G[Optional Groq]
+```
+
+[Connect a GitHub App](docs/github-app.md) to monitor an installed repository. While the dashboard is open, it checks every three minutes and opens the newest failed run by default. The first failed job gets a local diagnosis. Logs stay out of the account database. AI analysis is optional and requires a configured provider.
+
+The hosted service may take a moment to wake up. The static demo works independently and uses labelled examples.
 
 ![Demo showing a failed pagination test, the assertion from the log and a suggested fix](docs/dashboard.png)
 
@@ -138,8 +157,8 @@ Only select **Workflow runs**. A `push` event still creates a simulated build jo
 cd backend && pip install -r requirements.txt -r requirements-dev.txt && ruff check . && pytest -q
 ```
 
-There are 174 backend tests and none of them use the network: GitHub is an `httpx.MockTransport` and the LLM is stubbed. They cover priority scoring, HMAC verification and the simulator webhook (the original 41), and for Phase 1: the `workflow_run` webhook (signed, unsigned, tampered, ignored actions and conclusions, `202`, redelivery idempotency), the log client (302 follow without the token, 10 MB cap, retries on 502, 404/410, rate-limit backoff), `parse_actions_log` on realistic fixtures (pytest failure, npm ERESOLVE, TypeScript errors, job timeout), classifier rules and their order, `redact()`, the LLM output contract and fallback chain, the backfill CLI with `--export`, the `ci-runs` API and the `SIMULATION_MODE` beat schedule. GitHub Actions runs them on pull requests and pushes to main, together with `ruff check` (rules pinned in `backend/ruff.toml`) and frontend lint, Playwright checks and builds. [Run the frontend checks locally](frontend/README.md).
+There are 181 backend tests and none of them use the network: GitHub is an `httpx.MockTransport` and the LLM is stubbed. They cover priority scoring, HMAC verification and the simulator webhook (the original 41), and for Phase 1: the `workflow_run` webhook (signed, unsigned, tampered, ignored actions and conclusions, `202`, redelivery idempotency), the log client (302 follow without the token, 10 MB cap, retries on 502, 404/410, rate-limit backoff), `parse_actions_log` on realistic fixtures (pytest failure, npm ERESOLVE, TypeScript errors, job timeout), classifier rules and their order, `redact()`, the LLM output contract and fallback chain, the backfill CLI with `--export`, the `ci-runs` API and the `SIMULATION_MODE` beat schedule. GitHub Actions runs them on pull requests and pushes to main, together with `ruff check` (rules pinned in `backend/ruff.toml`) and frontend lint, Playwright checks and builds. [Run the frontend checks locally](frontend/README.md).
 
 ## Tech stack
 
-FastAPI · SQLAlchemy (async) · Celery · httpx · SQLite (Redis optional) · Pydantic · Groq (free tier) · Ollama · React 19 · Vite · pytest · GitHub Actions
+FastAPI · SQLAlchemy (async) · Celery · httpx · PostgreSQL / SQLite (Redis optional) · Pydantic · Groq (free tier) · Ollama · React 19 · Vite · pytest · GitHub Actions

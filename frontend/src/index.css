@@ -497,3 +497,19 @@ progress {
   border-color: #4477f4;
   font-size: 0.86rem;
 }
+
+.history {display:flex;gap:4px;margin:14px 0 6px}
+.history button {flex:1;min-width:0;padding:0;height:24px;border:0;border-radius:4px;background:var(--text-secondary)}
+.history button.good {background:#20b996}
+.history button.bad {background:#fb7185}
+.history button:hover,.history button:focus-visible {outline:2px solid white}
+.caption {font-size:.875rem;color:var(--text-secondary);line-height:1.55}
+.diagnosis {margin-top:16px;padding:16px;border-left:3px solid #fb7185;background:#201c2b;border-radius:8px;line-height:1.55;overflow-wrap:anywhere}
+.diagnosis strong {text-transform:capitalize;color:#ffabb9}
+.diagnosis pre {white-space:pre-wrap;overflow-wrap:anywhere;background:#10131e;padding:12px;margin:12px 0;border-radius:6px}
+.intro {padding:clamp(20px,5vw,68px);background:linear-gradient(115deg,#122442,#191a32)}
+.intro small {color:#8dcdff;letter-spacing:.15em;font-weight:700}
+.intro h2 {font-size:clamp(1.65rem,4vw,3.5rem);line-height:1.13;letter-spacing:-.04em;max-width:18ch;margin:16px 0}
+.intro p {max-width:56ch;color:#c8d2e6;line-height:1.6}
+.entry {display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-top:26px}
+.entry button {padding:12px 18px;background:#2656cf;border-radius:9px;color:white}

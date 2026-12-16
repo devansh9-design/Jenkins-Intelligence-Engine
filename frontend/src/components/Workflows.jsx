@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { github, repositoryName, duration, summarize } from '../services/workflows'
 
+import Diagnosis from './Diagnosis'
+const failed = (item) => ['failure', 'timed_out'].includes(item.conclusion)
 const initial = 'devansh9-design/Jenkins-Intelligence-Engine'
 
 function useGitHub(repo, path, key, refresh, repoId) {
@@ -35,7 +37,7 @@ function useGitHub(repo, path, key, refresh, repoId) {
   return { ...result, reload: () => setVersion((n) => n + 1) }
 }
 
-function Jobs({ repo, run, repoId }) {
+function Jobs({ repo, run, repoId, diagnostics }) {
   const { data, error, reload } = useGitHub(
     repo,
     'runs/' + run.id + '/attempts/' + run.run_attempt + '/jobs?per_page=100',
@@ -79,6 +81,9 @@ function Jobs({ repo, run, repoId }) {
               </span>
             </p>
           ))}
+          {diagnostics && failed(job) && (
+            <Diagnosis repoId={repoId} jobId={job.id} automatic={data.find(failed) === job} />
+          )}
         </section>
       ))}
       {data?.length === 100 && <p>Showing the first 100 jobs. Open GitHub for the complete run.</p>}
@@ -86,10 +91,11 @@ function Jobs({ repo, run, repoId }) {
   )
 }
 
-export function Monitor({ repo, repoId }) {
+export function Monitor({ repo, repoId, diagnostics = false }) {
   const { data, updated, error, reload } = useGitHub(repo, 'runs?per_page=20', 'workflow_runs', true, repoId)
   const [selected, select] = useState(null)
-  const current = data?.find((run) => run.id === selected)
+  const current =
+    selected === null && diagnostics ? data?.find(failed) : data?.find((run) => run.id === selected)
   return (
     <>
       <div className="line">
@@ -115,10 +121,27 @@ export function Monitor({ repo, repoId }) {
               </div>
             ))}
           </div>
-          <p>
+          <div className="history" aria-label="Run history, newest first">
+            {data.map((run) => (
+              <button
+                key={run.id}
+                className={failed(run) ? 'bad' : run.conclusion === 'success' ? 'good' : 'other'}
+                title={run.name + ' #' + run.run_number + ' · ' + (run.conclusion || run.status)}
+                aria-label={'Inspect run ' + run.run_number + ' ' + (run.conclusion || run.status)}
+                onClick={() => select(run.id)}
+              />
+            ))}
+          </div>
+          <p className="caption">
             Latest {data.length} runs. Rates and durations include successes, failures and timeouts. Duration
             uses the start and last update times. Visible pages refresh every three minutes.
           </p>
+          {diagnostics && (
+            <p className="caption">
+              Monitoring while this page is open. The first failed job in the latest failed run is analyzed
+              locally unless you select another run.
+            </p>
+          )}
           <div className="workspace">
             <div className="glass-panel run-list">
               <h2>Recent workflows</h2>
@@ -126,7 +149,7 @@ export function Monitor({ repo, repoId }) {
                 <button
                   className="run"
                   key={run.id}
-                  aria-pressed={selected === run.id}
+                  aria-pressed={current?.id === run.id}
                   onClick={() => select(run.id)}
                 >
                   <span className="line">
@@ -146,6 +169,7 @@ export function Monitor({ repo, repoId }) {
             </div>
             {current ? (
               <Jobs
+                diagnostics={diagnostics}
                 key={[current.id, current.run_attempt, current.status, current.updated_at].join('/')}
                 repo={repo}
                 run={current}

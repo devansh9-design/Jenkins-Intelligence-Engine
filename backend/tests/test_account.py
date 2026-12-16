@@ -40,6 +40,9 @@ def browser(tmp_path, monkeypatch):
         uid = 1 if name == "alice" else 2
         repo = {"id": uid, "full_name": name + "/project", "private": True}
         routes = {
+            f"/repos/{name}/project": {**repo, "private": name == "bob"},
+            f"/repos/{name}/project/actions/jobs/9": {"conclusion": "failure"},
+            f"/repos/{name}/project/actions/jobs/10": {"conclusion": "success"},
             "/user": {"login": name, "id": uid},
             "/user/installations": {"installations": [{"id": 5}]},
             "/user/installations/5/repositories": {"repositories": [repo]},
@@ -50,7 +53,7 @@ def browser(tmp_path, monkeypatch):
         return httpx.Response(200, json=routes[path])
 
     client = httpx.AsyncClient
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(**{**kw, "transport": httpx.MockTransport(handler)}))
     app = create_app()
     app.dependency_overrides[get_db] = sessions
     return TestClient(app, base_url=ORIGIN, follow_redirects=False)
@@ -103,3 +106,71 @@ def test_incomplete_setup_fails_closed(browser, monkeypatch):
     monkeypatch.setattr(settings, "GITHUB_CLIENT_SECRET", "")
     with pytest.raises(ValueError, match="incomplete"):
         create_app()
+
+
+def test_public_diagnosis(browser, monkeypatch):
+    from services.github_actions import GitHubActionsClient, JobLog
+
+    async def log(self, repo, job_id):
+        assert (repo, job_id) == ("alice/project", 9)
+        return JobLog("FAILED tests/foo.py password=example123456", 40, False)
+
+    monkeypatch.setattr(GitHubActionsClient, "download_job_log", log)
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
+    signin(browser, "alice")
+    path = PREFIX + "/repositories/1/jobs/9/diagnosis"
+    assert browser.post(path, headers=HEADERS).status_code == 403
+    browser.put(PREFIX + "/selection/1", headers=HEADERS)
+    assert browser.post(path).status_code == 403
+    assert browser.post(path.replace("/9/", "/10/"), headers=HEADERS).status_code == 409
+    result = browser.post(path, headers=HEADERS)
+    assert result.json()["category"] == "test_failure"
+    assert "example123456" not in result.text
+    from services import llm
+
+    calls = []
+
+    def analyze(text, category):
+        calls.append((text, category))
+        return {"provider": "groq", "root_cause": "Test failed", "suggested_fix": "Check fixture"}
+
+    monkeypatch.setattr(llm, "analyze_error", analyze)
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "placeholder")
+    assert browser.post(path, headers=HEADERS).json()["ai_available"]
+    assert not calls
+    assert browser.post(path + "?ai=true", headers=HEADERS).json()["ai"]["provider"] == "groq"
+    assert calls == [("\n".join(result.json()["evidence"]), "test_failure")]
+    signin(browser, "bob")
+    browser.put(PREFIX + "/selection/2", headers=HEADERS)
+    assert browser.post(path.replace("/1/", "/2/"), headers=HEADERS).status_code == 403
+
+
+@pytest.mark.parametrize(("fixture", "category", "marker"), [
+    ("pytest_failure", "test_failure", "7 == 10"),
+    ("npm_eresolve", "dependency_error", "ERESOLVE"),
+    ("typescript_error", "lint_type_error", "TS2322"),
+    ("job_timeout", "timeout", "maximum execution time"),
+])
+def test_evidence(fixture, category, marker):
+    from pathlib import Path
+
+    from services.diagnosis import diagnose
+
+    result = diagnose((Path(__file__).parent / "fixtures" / (fixture + ".log")).read_text(), "failure")
+    assert result["category"] == category
+    assert marker in " ".join(result["evidence"])
+
+
+def test_database_url():
+    from models.database import async_url
+
+    options = "?sslmode=require&channel_binding=require"
+    assert async_url("postgres://host/db" + options) == "postgresql+psycopg://host/db" + options
+    assert async_url("sqlite+aiosqlite:///local.db") == "sqlite+aiosqlite:///local.db"
+
+
+def test_similarity_abstains_on_noise():
+    from services.diagnosis import nearest
+
+    assert nearest(["unrelated output"]) == "unknown"
+    assert nearest(["maximum execution time has been exceeded"]) == "timeout"

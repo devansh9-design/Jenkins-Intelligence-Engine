@@ -154,7 +154,12 @@ export default function App() {
       </nav>
       <main className="stack">
         {tab === 'Repositories' ? (
-          <Repositories />
+          <Repositories
+            openWorkflows={() => {
+              setTab('Workflows')
+              history.replaceState(null, '', '#workflows')
+            }}
+          />
         ) : tab === 'Workflows' ? (
           <Workflows />
         ) : tab === 'Demo' ? (

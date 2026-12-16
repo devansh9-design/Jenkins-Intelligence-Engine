@@ -14,6 +14,7 @@ test('account onboarding, saved selection, workflow details and sign out', async
         return signedIn
           ? json({
               login: 'example',
+              account_id: 33,
               selected,
               install_url: 'https://github.com/apps/example/installations/new',
             })
@@ -29,6 +30,13 @@ test('account onboarding, saved selection, workflow details and sign out', async
       case 'POST logout':
         signedIn = false
         return route.fulfill({ status: 204 })
+      case 'POST repositories/42/jobs/2/diagnosis':
+        return json({
+          category: 'test_failure',
+          method: 'Local rules',
+          evidence: ['AssertionError: expected 10'],
+          fix: 'Run pytest in isolation.',
+        })
       case 'GET repositories/42/runs':
         return json({
           workflow_runs: [
@@ -46,7 +54,12 @@ test('account onboarding, saved selection, workflow details and sign out', async
       case 'GET repositories/42/runs/11/attempts/2/jobs':
         return json({
           jobs: [
-            { id: 2, name: 'Unit tests', steps: [{ number: 1, name: 'Run pytest', conclusion: 'failure' }] },
+            {
+              id: 2,
+              conclusion: 'failure',
+              name: 'Unit tests',
+              steps: [{ number: 1, name: 'Run pytest', conclusion: 'failure' }],
+            },
           ],
         })
       default:
@@ -60,9 +73,11 @@ test('account onboarding, saved selection, workflow details and sign out', async
   await page.getByRole('combobox').selectOption('42')
   const run = page.getByRole('button', { name: /Tests #7/ })
   await expect(run).toBeVisible()
+  selected = null // Simulate the server losing its temporary database.
   await page.reload()
+  await expect(page.getByText('AssertionError: expected 10')).toBeVisible()
   await run.click()
-  await expect(page.getByText('Run pytest')).toBeVisible()
+  await expect(page.getByText('Run pytest', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   await page.getByText('Forget selection').click()
   await expect(page.getByRole('combobox')).toHaveValue('')

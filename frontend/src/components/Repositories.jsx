@@ -14,7 +14,40 @@ async function account(path, method, signal) {
   return response.status === 204 ? {} : response.json()
 }
 
-export default function Repositories() {
+// Keep only a public repository ID. GitHub and the server recheck access on restore.
+function remember(key, id) {
+  try {
+    if (id) localStorage.setItem(key, String(id))
+    else localStorage.removeItem(key)
+  } catch {
+    /* Storage is optional. */
+  }
+}
+async function restore(user, repos, action, signal) {
+  const key = 'ci.publicRepo.' + user.account_id
+  if (action?.method === 'DELETE') remember(key, null)
+  if (user.selected) {
+    const repo = repos.find((r) => r.id === user.selected)
+    remember(key, repo && !repo.private ? repo.id : null)
+    return
+  }
+  let id
+  try {
+    id = localStorage.getItem(key)
+  } catch {
+    return
+  }
+  if (!id) return
+  const repo = repos.find((r) => String(r.id) === id && !r.private)
+  if (!repo) {
+    remember(key, null)
+    return
+  }
+  const result = await account('/selection/' + repo.id, 'PUT', signal)
+  if (result) user.selected = repo.id
+}
+
+export default function Repositories({ openWorkflows }) {
   const [data, setData] = useState({})
   const [version, reload] = useState(0)
   const [action, setAction] = useState(null)
@@ -34,6 +67,7 @@ export default function Repositories() {
         }
         setData({ user })
         const repos = await account('/repositories', 'GET', controller.signal)
+        if (repos && !controller.signal.aborted) await restore(user, repos, action, controller.signal)
         if (!controller.signal.aborted) setData(repos ? { user, repos } : { signedOut: true })
       } catch {
         if (!controller.signal.aborted) setData((prev) => ({ user: prev.user, error: true }))
@@ -55,16 +89,20 @@ export default function Repositories() {
   const selected = repos?.find((repo) => repo.id === user.selected)
   if (signedOut)
     return (
-      <section className="glass-panel">
-        <h2>Connect your GitHub repositories</h2>
+      <section className="glass-panel intro">
+        <small>GITHUB ACTIONS</small>
+        <h2>Find the step that broke the build</h2>
         <p>
-          Choose which repositories the GitHub App can read. Inspect workflow runs and job steps without
-          importing logs.
+          Explore a public repository without signing in. Connect an installed repository to see failed steps,
+          relevant log lines and suggested fixes.
         </p>
         {new URLSearchParams(location.search).get('signin') === 'failed' && (
           <p role="alert">Sign-in was cancelled or expired. Please try again.</p>
         )}
-        <a href={base + '/login'}>Sign in with GitHub</a>
+        <div className="entry">
+          <button onClick={openWorkflows}>Explore public workflows →</button>
+          <a href={base + '/login'}>Sign in with GitHub</a>
+        </div>
       </section>
     )
   return (
@@ -73,7 +111,7 @@ export default function Repositories() {
         <div className="line">
           <strong>@{user.login}</strong>
           <a href={user.install_url} target="_blank" rel="noreferrer">
-            Install GitHub App
+            {repos?.length ? 'Add repositories' : 'Install GitHub App'}
           </a>
           <button onClick={() => update('/logout', 'POST')}>Sign out</button>
         </div>
@@ -113,7 +151,14 @@ export default function Repositories() {
           </a>
         </div>
       )}
-      {selected && <Monitor key={selected.id} repo={selected.full_name} repoId={selected.id} />}
+      {selected && (
+        <Monitor
+          diagnostics={!selected.private}
+          key={selected.id}
+          repo={selected.full_name}
+          repoId={selected.id}
+        />
+      )}
     </>
   )
 }
